@@ -185,10 +185,17 @@ const baseConfig = normalizeStudioConfig({
   printTheme: "editorial-sage",
   cardTitle: "Chat with us on WhatsApp",
   cardSubtitle: "Scan the QR code to message us directly.",
-  cardServiceLine: "MR. ELECTRICAL WORKS",
+  cardServiceLine: "",
   cardShowPhone: true,
   cardShowScanSteps: true,
   cardIncludeCropMarks: false,
+});
+
+check("studio defaults keep business name empty and phone visibility enabled", () => {
+  const clean = normalizeStudioConfig({});
+  assert.equal(clean.rawPhone, "");
+  assert.equal(clean.cardServiceLine, "");
+  assert.equal(clean.cardShowPhone, true);
 });
 
 check("print size specs compute exact 300 DPI / 9:16 dimensions and camera QR ratios", () => {
@@ -259,7 +266,7 @@ check("history persists, loads, orders newest first, and deletes presets", () =>
     e164: "+919876543210",
     formattedPhone: "+91 98765 43210",
     waUrl: "https://wa.me/919876543210",
-    displayName: "SHARMA ELECTRONICS",
+    displayName: "Kiran Bakery",
     eccLevel: "M",
     config: baseConfig,
   });

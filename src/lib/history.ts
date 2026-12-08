@@ -92,7 +92,7 @@ export function normalizeStudioConfig(raw: Partial<QrStudioConfig>): QrStudioCon
         ? raw.cardSubtitle
         : "Scan the QR code to message us directly.",
     cardServiceLine:
-      typeof raw.cardServiceLine === "string" ? raw.cardServiceLine : "MR. ELECTRICAL WORKS",
+      typeof raw.cardServiceLine === "string" ? raw.cardServiceLine : "",
     cardShowPhone: typeof raw.cardShowPhone === "boolean" ? raw.cardShowPhone : true,
     cardShowScanSteps: typeof raw.cardShowScanSteps === "boolean" ? raw.cardShowScanSteps : true,
     cardIncludeCropMarks:

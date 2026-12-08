@@ -671,7 +671,7 @@ export async function exportStandeeSvg(params: {
     <text x="${W / 2}" y="${cardY + upperH * 0.30}" text-anchor="middle" font-family="Inter, sans-serif" font-size="32" fill="${colors.subtitleColor}">${escapeXml(subtitleText)}</text>
     <rect x="${frameX}" y="${frameY}" width="${frameSide}" height="${frameSide}" rx="26" fill="${colors.qrInteriorBg}" stroke="${colors.qrFrameBorder}" stroke-width="6"/>
     <svg x="${frameX + quietPad}" y="${frameY + quietPad}" width="${qrDrawSize}" height="${qrDrawSize}" viewBox="0 0 ${qrSvgDim} ${qrSvgDim}">${innerBody}</svg>
-    ${config.cardShowPhone && formattedPhone ? `<text x="${W / 2}" y="${frameY + frameSide + upperH * 0.08}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="38" font-weight="600" fill="${colors.phoneTextColor}">${escapeXml(formattedPhone)}</text>` : ""}
+    ${config.cardShowPhone && formattedPhone ? `<text x="${W / 2}" y="${frameY + frameSide + upperH * (signoffText ? 0.08 : 0.105)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="38" font-weight="600" fill="${colors.phoneTextColor}">${escapeXml(formattedPhone)}</text>` : ""}
     ${signoffText ? `<text x="${W / 2}" y="${frameY + frameSide + upperH * 0.14}" text-anchor="middle" font-family="Inter, sans-serif" font-size="30" font-weight="600" fill="${colors.signoffColor}">${escapeXml(signoffText)}</text>` : ""}
     ${stepsSvg}
   </g>
@@ -710,7 +710,7 @@ export async function exportStandeeSvg(params: {
   <text x="${W / 2}" y="${topPad + iconH + headlineH + subtitleH * 0.55}" text-anchor="middle" font-family="Inter, sans-serif" font-size="${Math.round(W * 0.025)}" fill="${colors.subtitleColor}">${escapeXml(subtitleText)}</text>
   <rect x="${frameX}" y="${frameY}" width="${frameSide}" height="${frameSide}" rx="${frameRadius}" fill="${colors.qrInteriorBg}" stroke="${colors.qrFrameBorder}" stroke-width="${frameBorderPx}"/>
   <svg x="${frameX + quietPad}" y="${frameY + quietPad}" width="${qrDrawSize}" height="${qrDrawSize}" viewBox="0 0 ${qrSvgDim} ${qrSvgDim}">${innerBody}</svg>
-  ${config.cardShowPhone && formattedPhone ? `<text x="${W / 2}" y="${topPad + iconH + headlineH + subtitleH + qrZoneH + phoneZoneH * 0.42}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${Math.round(W * 0.028)}" font-weight="600" fill="${colors.phoneTextColor}">${escapeXml(formattedPhone)}</text>` : ""}
+  ${config.cardShowPhone && formattedPhone ? `<text x="${W / 2}" y="${topPad + iconH + headlineH + subtitleH + qrZoneH + phoneZoneH * (signoffText ? 0.42 : 0.56)}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${Math.round(W * 0.028)}" font-weight="600" fill="${colors.phoneTextColor}">${escapeXml(formattedPhone)}</text>` : ""}
   ${signoffText ? `<text x="${W / 2}" y="${topPad + iconH + headlineH + subtitleH + qrZoneH + phoneZoneH * 0.78}" text-anchor="middle" font-family="Inter, sans-serif" font-size="${Math.round(W * 0.022)}" font-weight="500" fill="${colors.signoffColor}">${escapeXml(signoffText)}</text>` : ""}
   <rect x="0" y="${bandY}" width="${W}" height="${bottomBandH}" fill="${colors.bottomBandBg}"/>
   ${colors.bottomBandBorderTop ? `<line x1="0" y1="${bandY}" x2="${W}" y2="${bandY}" stroke="${colors.bottomBandBorderTop}" stroke-width="4"/>` : ""}

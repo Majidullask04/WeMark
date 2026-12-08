@@ -53,8 +53,6 @@ import {
   exportQrPng,
   exportQrSvg,
   getEffectiveEccLevel,
-  SAMPLE_FORMATTED_PHONE,
-  SAMPLE_WA_URL,
 } from "@/lib/qr-export";
 import {
   buildWaLink,
@@ -80,7 +78,7 @@ const DEFAULT_CONFIG: QrStudioConfig = {
   printTheme: "editorial-sage",
   cardTitle: "Chat with us on WhatsApp",
   cardSubtitle: "Scan the QR code to message us directly.",
-  cardServiceLine: "MR. ELECTRICAL WORKS",
+  cardServiceLine: "",
   cardShowPhone: true,
   cardShowScanSteps: true,
   cardIncludeCropMarks: false,
@@ -89,6 +87,7 @@ const DEFAULT_CONFIG: QrStudioConfig = {
 export function WaMarkStudio() {
   const phoneInputId = useId();
   const phoneErrorId = useId();
+  const shopNameInputId = useId();
   const messageInputId = useId();
   const quietZoneId = useId();
   const fgHexId = useId();
@@ -153,11 +152,9 @@ export function WaMarkStudio() {
   const showPhoneError =
     !waLink.isValid && !waLink.isEmpty && (phoneTouched || config.rawPhone.length >= 12);
 
-  const activeQrData = waLink.isValid && waLink.waUrl ? waLink.waUrl : SAMPLE_WA_URL;
+  const activeQrData = waLink.isValid && waLink.waUrl ? waLink.waUrl : null;
   const activeFormattedPhone =
-    waLink.isValid && waLink.formattedInternational
-      ? waLink.formattedInternational
-      : SAMPLE_FORMATTED_PHONE;
+    waLink.isValid && waLink.formattedInternational ? waLink.formattedInternational : null;
 
   const updateConfig = <K extends keyof QrStudioConfig>(key: K, value: QrStudioConfig[K]) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
@@ -418,7 +415,7 @@ export function WaMarkStudio() {
                       onBlur={() => setPhoneTouched(true)}
                       aria-invalid={showPhoneError ? "true" : "false"}
                       aria-describedby={showPhoneError ? phoneErrorId : undefined}
-                      placeholder="62944 12062"
+                      placeholder="Enter WhatsApp number"
                       className="wm-field-input h-10 w-full rounded-lg pl-3 pr-9 font-mono text-sm tabular-nums placeholder:text-[var(--text-muted)]"
                     />
                     {config.rawPhone && (
@@ -449,6 +446,24 @@ export function WaMarkStudio() {
                     Spaces, hyphens, parentheses, and leading zeros are stripped automatically.
                   </p>
                 )}
+              </div>
+
+              <div className="mt-4">
+                <label
+                  htmlFor={shopNameInputId}
+                  className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  Your Name / Shop Name (optional)
+                </label>
+                <input
+                  id={shopNameInputId}
+                  type="text"
+                  maxLength={65}
+                  value={config.cardServiceLine}
+                  onChange={(e) => updateConfig("cardServiceLine", e.target.value)}
+                  placeholder="e.g., Rahul Studio or Cafe Aroma"
+                  className="wm-field-input h-10 w-full rounded-lg px-3 text-sm placeholder:text-[var(--text-muted)]"
+                />
               </div>
 
               <div className="mt-4">
@@ -513,9 +528,9 @@ export function WaMarkStudio() {
                       className={`truncate font-mono text-xs ${
                         waLink.waUrl ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"
                       }`}
-                      title={waLink.waUrl ?? SAMPLE_WA_URL}
+                      title={waLink.waUrl ?? "https://wa.me/<country-code><number>"}
                     >
-                      {waLink.waUrl ?? SAMPLE_WA_URL}
+                      {waLink.waUrl ?? "https://wa.me/<country-code><number>"}
                     </p>
                   </div>
 
@@ -1006,7 +1021,7 @@ export function WaMarkStudio() {
                         htmlFor={cardServiceLineId}
                         className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
                       >
-                        Shop name / closing line (optional)
+                        Display name on card (optional)
                       </label>
                       <input
                         id={cardServiceLineId}
@@ -1014,7 +1029,7 @@ export function WaMarkStudio() {
                         maxLength={65}
                         value={config.cardServiceLine}
                         onChange={(e) => updateConfig("cardServiceLine", e.target.value)}
-                        placeholder="MR. ELECTRICAL WORKS"
+                        placeholder="e.g., Rahul Studio or Cafe Aroma"
                         className="wm-field-input h-10 w-full rounded-lg px-3 text-sm placeholder:text-[var(--text-muted)]"
                       />
                     </div>

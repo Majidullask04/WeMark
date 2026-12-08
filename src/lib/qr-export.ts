@@ -2,9 +2,6 @@ import type { Options as QrStylingOptions } from "qr-code-styling";
 import type { QrStudioConfig } from "./history";
 import { RAW_QR_EXPORT_PX, RAW_QR_QUIET_ZONE_RATIO } from "./print-poster";
 
-export const SAMPLE_WA_URL = "https://wa.me/919876543210";
-export const SAMPLE_FORMATTED_PHONE = "+91 98765 43210";
-
 /**
  * Generates a crisp, self-contained WhatsApp vector emblem inside a padded white
  * circular frame so QR modules around the center badge stay clean and scannable.

@@ -95,12 +95,53 @@ for (const vp of viewports) {
     issues.push(`${vp.name}: initial overflow ${JSON.stringify(initialOverflow)}`);
   }
 
-  // Enter valid number & Standee details
-  await page.getByLabel("WhatsApp phone number").fill("62944 12062");
+  // Verify zero hardcoded names/numbers, clean empty inputs, empty-state prompt, and disabled export buttons
+  const initialBodyText = await page.locator("body").innerText();
+  if (/MR\.?\s*ELECTRICAL\s*WORKS/i.test(initialBodyText) || /62944\s*12062/.test(initialBodyText)) {
+    issues.push(`${vp.name}: hardcoded business name or number present in initial DOM`);
+  }
+  const initialPhoneVal = await page.getByLabel("WhatsApp phone number").inputValue();
+  const initialNameVal = await page.getByLabel("Your Name / Shop Name (optional)").inputValue();
+  if (initialPhoneVal !== "" || initialNameVal !== "") {
+    issues.push(`${vp.name}: non-empty initial inputs phone="${initialPhoneVal}" name="${initialNameVal}"`);
+  }
+  const emptyPromptText = await page.getByTestId("qr-empty-state").innerText();
+  if (!emptyPromptText.includes("Enter your WhatsApp number to generate your QR")) {
+    issues.push(`${vp.name}: missing empty-state prompt on preview stage (${emptyPromptText})`);
+  }
+  for (const btnName of ["Download PNG", "Download SVG", "Download Print PDF", "Save to History"]) {
+    if (!(await page.getByRole("button", { name: btnName }).isDisabled())) {
+      issues.push(`${vp.name}: ${btnName} should be disabled while phone input is empty`);
+    }
+  }
+  if (vp.name === "desktop-1440x900") {
+    await page.screenshot({ path: path.join(OUT, `${round}-${vp.name}-empty.png`), fullPage: true });
+  }
+
+  // Step A: Enter only phone number, leave Name blank, verify formatted number displays cleanly
+  await page.getByLabel("WhatsApp phone number").fill("91234 56789");
+  await page.waitForTimeout(450);
+
+  const phoneOnlySheetText = await page.getByTestId("standee-preview-sheet").innerText();
+  if (!phoneOnlySheetText.includes("+91 91234 56789")) {
+    issues.push(`${vp.name}: phone-only preview missing +91 91234 56789`);
+  }
+  if (/Rahul Studio|Cafe Aroma|ELECTRICAL/i.test(phoneOnlySheetText)) {
+    issues.push(`${vp.name}: leaked fallback name in blank-name preview: ${phoneOnlySheetText}`);
+  }
+  if (vp.name === "desktop-1440x900") {
+    await page.screenshot({ path: path.join(OUT, `${round}-${vp.name}-phone-only.png`), fullPage: true });
+  }
+
+  // Step B: Enter custom name directly in Step 1 & verify synchronization
   await page.getByLabel("Headline / greeting").fill("Chat with us on WhatsApp");
   await page.getByLabel("Subtitle").fill("Scan the QR code to message us directly.");
-  await page.getByLabel("Shop name / closing line (optional)").fill("MR. ELECTRICAL WORKS");
+  await page.getByLabel("Your Name / Shop Name (optional)").fill("Kiran Bakery");
   await page.waitForTimeout(450);
+  const namedSheetText = await page.getByTestId("standee-preview-sheet").innerText();
+  if (!namedSheetText.includes("Kiran Bakery") || !namedSheetText.includes("+91 91234 56789")) {
+    issues.push(`${vp.name}: standee preview did not update with Kiran Bakery & +91 91234 56789`);
+  }
 
   // Check A5 live preview proportion (QR box ~48% of standee sheet width)
   const a5Sheet = await page.getByTestId("standee-preview-sheet").boundingBox();
@@ -136,7 +177,7 @@ for (const vp of viewports) {
     await page.getByRole("button", { name: "Download PNG" }).click();
     const dl = await pngPromise;
     const filename = dl.suggestedFilename();
-    if (filename !== "wamark-a5-standee-916294412062.png") {
+    if (filename !== "wamark-a5-standee-919123456789.png") {
       issues.push(`${vp.name}: unexpected A5 filename ${filename}`);
     }
     a5PngPath = path.join(OUT, `${round}-${vp.name}-${filename}`);
@@ -168,7 +209,7 @@ for (const vp of viewports) {
     await page.getByRole("button", { name: "Download PNG" }).click();
     const dl = await pngPromise;
     const filename = dl.suggestedFilename();
-    if (filename !== "wamark-phone-card-916294412062.png") {
+    if (filename !== "wamark-phone-card-919123456789.png") {
       issues.push(`${vp.name}: unexpected phone card filename ${filename}`);
     }
     phonePngPath = path.join(OUT, `${round}-${vp.name}-${filename}`);

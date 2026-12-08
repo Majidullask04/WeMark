@@ -15,8 +15,8 @@ import {
 import { buildQrStylingOptions } from "@/lib/qr-export";
 
 interface LiveQrPreviewProps {
-  data: string;
-  formattedPhone: string;
+  data: string | null;
+  formattedPhone: string | null;
   isLiveNumber: boolean;
   config: QrStudioConfig;
 }
@@ -126,6 +126,17 @@ export function LiveQrPreview({
   ].join("|");
 
   useEffect(() => {
+    if (!isLiveNumber || !data) {
+      qrInstanceRef.current = null;
+      attachedMountRef.current = null;
+      previousStyleSignatureRef.current = null;
+      if (mountRef.current) {
+        mountRef.current.innerHTML = "";
+      }
+      return;
+    }
+
+    const resolvedData = data;
     let cancelled = false;
     const shouldAnimate =
       previousStyleSignatureRef.current !== null &&
@@ -137,7 +148,7 @@ export function LiveQrPreview({
       if (cancelled || !mountRef.current) return;
 
       const options = buildQrStylingOptions({
-        data,
+        data: resolvedData,
         config: qrConfigForMount,
         size: previewSize,
         drawType: "svg",
@@ -183,6 +194,7 @@ export function LiveQrPreview({
     };
   }, [
     data,
+    isLiveNumber,
     qrConfigForMount,
     previewSize,
     styleSignature,
@@ -207,7 +219,7 @@ export function LiveQrPreview({
           }`}
         >
           <QrCode className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-          {isLiveNumber ? "Live E.164 payload" : "Sample preview"}
+          {isLiveNumber ? "Live E.164 payload" : "Awaiting WhatsApp number"}
         </span>
 
         <div className="inline-flex items-center divide-x divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--text-secondary)]">
@@ -264,32 +276,58 @@ export function LiveQrPreview({
                   padding: "10%",
                 }}
               >
-                <div
-                  ref={mountRef}
-                  role="img"
-                  aria-label={isLiveNumber ? "Live WhatsApp QR code" : "Sample WhatsApp QR code"}
-                  className="flex h-full w-full items-center justify-center [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
-                />
+                {isLiveNumber && data ? (
+                  <div
+                    ref={mountRef}
+                    role="img"
+                    aria-label="Live WhatsApp QR code"
+                    className="flex h-full w-full items-center justify-center [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                  />
+                ) : (
+                  <div
+                    data-testid="qr-empty-state"
+                    className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-2 text-center"
+                  >
+                    <QrCode
+                      className="h-6 w-6 shrink-0 opacity-60"
+                      style={{ color: standeeColors.topIconColor }}
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                    <p
+                      className="text-[9.5px] font-medium leading-snug"
+                      style={{ color: standeeColors.subtitleColor }}
+                    >
+                      Enter your WhatsApp number to generate your QR
+                    </p>
+                  </div>
+                )}
               </div>
 
-              <div className="flex flex-col items-center">
-                {config.cardShowPhone && (
-                  <p
-                    className="font-mono text-[11px] font-semibold tabular-nums"
-                    style={{ color: standeeColors.phoneTextColor }}
-                  >
-                    {formattedPhone}
-                  </p>
-                )}
-                {displaySignoff && (
-                  <p
-                    className="mt-0.5 truncate text-[9.5px] font-medium"
-                    style={{ color: standeeColors.signoffColor }}
-                  >
-                    {displaySignoff}
-                  </p>
-                )}
-              </div>
+              {(isLiveNumber && config.cardShowPhone && formattedPhone) || displaySignoff ? (
+                <div className="flex flex-col items-center">
+                  {isLiveNumber && config.cardShowPhone && formattedPhone && (
+                    <p
+                      className="font-mono text-[11px] font-semibold tabular-nums"
+                      style={{ color: standeeColors.phoneTextColor }}
+                    >
+                      {formattedPhone}
+                    </p>
+                  )}
+                  {displaySignoff && (
+                    <p
+                      className={`truncate text-[9.5px] font-medium ${
+                        isLiveNumber && config.cardShowPhone && formattedPhone ? "mt-0.5" : ""
+                      }`}
+                      style={{ color: standeeColors.signoffColor }}
+                    >
+                      {displaySignoff}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div aria-hidden="true" />
+              )}
             </div>
 
             {config.cardShowScanSteps && (
@@ -412,18 +450,38 @@ export function LiveQrPreview({
                 padding: "4.8%",
               }}
             >
-              <div
-                ref={mountRef}
-                role="img"
-                aria-label={isLiveNumber ? "Live WhatsApp QR code" : "Sample WhatsApp QR code"}
-                className="flex h-full w-full items-center justify-center [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
-              />
+              {isLiveNumber && data ? (
+                <div
+                  ref={mountRef}
+                  role="img"
+                  aria-label="Live WhatsApp QR code"
+                  className="flex h-full w-full items-center justify-center [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                />
+              ) : (
+                <div
+                  data-testid="qr-empty-state"
+                  className="flex h-full w-full flex-col items-center justify-center gap-2 px-2 text-center"
+                >
+                  <QrCode
+                    className="h-7 w-7 shrink-0 opacity-60"
+                    style={{ color: standeeColors.topIconColor }}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <p
+                    className="text-[10px] font-medium leading-snug"
+                    style={{ color: standeeColors.subtitleColor }}
+                  >
+                    Enter your WhatsApp number to generate your QR
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
           {/* 5. Verified Number & Closing Line (~10%) */}
           <div className="flex h-[10%] shrink-0 flex-col items-center justify-center px-[10%] text-center">
-            {config.cardShowPhone && (
+            {isLiveNumber && config.cardShowPhone && formattedPhone && (
               <p
                 className="font-mono text-[11px] font-semibold tabular-nums"
                 style={{ color: standeeColors.phoneTextColor }}
@@ -433,7 +491,9 @@ export function LiveQrPreview({
             )}
             {displaySignoff && (
               <p
-                className="mt-0.5 truncate text-[9.5px] font-medium"
+                className={`truncate text-[9.5px] font-medium ${
+                  isLiveNumber && config.cardShowPhone && formattedPhone ? "mt-0.5" : ""
+                }`}
                 style={{ color: standeeColors.signoffColor }}
               >
                 {displaySignoff}
@@ -483,18 +543,34 @@ export function LiveQrPreview({
           <div
             className="mx-auto flex items-center justify-center overflow-hidden rounded-xl"
             style={{
-              backgroundColor: effectiveConfig.bgColor,
+              backgroundColor: isLiveNumber ? effectiveConfig.bgColor : "var(--bg-canvas)",
               width: previewSize + 8,
               height: previewSize + 8,
               padding: 4,
             }}
           >
-            <div
-              ref={mountRef}
-              role="img"
-              aria-label={isLiveNumber ? "Live WhatsApp QR code" : "Sample WhatsApp QR code"}
-              className="flex items-center justify-center [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
-            />
+            {isLiveNumber && data ? (
+              <div
+                ref={mountRef}
+                role="img"
+                aria-label="Live WhatsApp QR code"
+                className="flex items-center justify-center [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
+              />
+            ) : (
+              <div
+                data-testid="qr-empty-state"
+                className="flex h-full w-full flex-col items-center justify-center gap-2.5 px-6 text-center"
+              >
+                <QrCode
+                  className="h-8 w-8 shrink-0 text-[var(--accent-wa)] opacity-65"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <p className="text-xs font-medium leading-relaxed text-[var(--text-secondary)]">
+                  Enter your WhatsApp number to generate your QR
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
