@@ -2,8 +2,16 @@
 
 import { useEffect, useRef } from "react";
 import type QRCodeStyling from "qr-code-styling";
-import { QrCode } from "lucide-react";
+import { MessageCircle, QrCode, ScanLine, ShieldCheck } from "lucide-react";
 import type { QrStudioConfig } from "@/lib/history";
+import {
+  getPrintSpec,
+  getStageDimensionBadge,
+  RAW_QR_QUIET_ZONE_RATIO,
+  resolveEffectivePrintConfig,
+  resolveStandeeColors,
+  STANDEE_TRUST_COLUMNS,
+} from "@/lib/print-poster";
 import { buildQrStylingOptions } from "@/lib/qr-export";
 
 interface LiveQrPreviewProps {
@@ -11,6 +19,67 @@ interface LiveQrPreviewProps {
   formattedPhone: string;
   isLiveNumber: boolean;
   config: QrStudioConfig;
+}
+
+function WhatsAppLineGlyph({
+  color,
+  className,
+}: {
+  color: string;
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <path
+        d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.4 8.6c.2-.3.5-.3.7-.3h.4c.15 0 .35.05.45.35.15.35.5 1.25.55 1.35.05.1.05.2 0 .35-.05.1-.1.2-.2.3-.1.1-.2.2-.3.3-.1.1-.2.2-.1.4.15.2.55.9 1.2 1.45.8.7 1.45.95 1.65 1.05.2.1.32.08.45-.05.12-.12.52-.6.66-.8.15-.2.28-.16.46-.1.18.06 1.18.55 1.38.65.2.1.34.15.38.24.05.1.05.5-.12 1-.18.5-.9.92-1.45 1.02-.38.08-.88.14-2.54-.54-2.14-.88-3.52-3.02-3.62-3.16-.1-.14-.86-1.14-.86-2.18 0-1.04.54-1.54.74-1.76Z"
+        fill={color}
+      />
+    </svg>
+  );
+}
+
+function TrustStepIcon({
+  kind,
+  color,
+}: {
+  kind: "shield" | "chat" | "scan";
+  color: string;
+}) {
+  if (kind === "shield") {
+    return (
+      <ShieldCheck
+        className="h-3.5 w-3.5 shrink-0"
+        style={{ color }}
+        strokeWidth={1.5}
+        aria-hidden="true"
+      />
+    );
+  }
+  if (kind === "chat") {
+    return (
+      <MessageCircle
+        className="h-3.5 w-3.5 shrink-0"
+        style={{ color }}
+        strokeWidth={1.5}
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <ScanLine
+      className="h-3.5 w-3.5 shrink-0"
+      style={{ color }}
+      strokeWidth={1.5}
+      aria-hidden="true"
+    />
+  );
 }
 
 export function LiveQrPreview({
@@ -21,17 +90,38 @@ export function LiveQrPreview({
 }: LiveQrPreviewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const qrInstanceRef = useRef<QRCodeStyling | null>(null);
+  const attachedMountRef = useRef<HTMLDivElement | null>(null);
   const previousStyleSignatureRef = useRef<string | null>(null);
-  const previewSize = config.outputMode === "card" ? 236 : 268;
+
+  const isCard = config.outputMode === "card";
+  const spec = getPrintSpec(config.printSize);
+  const isPhone = isCard && spec.id === "phone";
+  const standeeColors = resolveStandeeColors(config);
+  const effectiveConfig = resolveEffectivePrintConfig(config);
+  const dimensionBadge = getStageDimensionBadge(config);
+
+  const qrConfigForMount = isCard
+    ? { ...effectiveConfig, quietZone: 0 }
+    : {
+        ...effectiveConfig,
+        quietZone: Math.max(
+          effectiveConfig.quietZone,
+          Math.round(300 * RAW_QR_QUIET_ZONE_RATIO)
+        ),
+      };
+  const previewSize = isCard ? (isPhone ? 180 : 200) : 256;
+
   const styleSignature = [
-    config.dotStyle,
-    config.cornerStyle,
-    config.quietZone,
-    config.fgColor,
-    config.bgColor,
-    config.centerBadge,
-    config.customLogoDataUrl ? config.customLogoDataUrl.length : 0,
-    config.outputMode,
+    qrConfigForMount.dotStyle,
+    qrConfigForMount.cornerStyle,
+    qrConfigForMount.quietZone,
+    qrConfigForMount.fgColor,
+    qrConfigForMount.bgColor,
+    qrConfigForMount.centerBadge,
+    qrConfigForMount.customLogoDataUrl ? qrConfigForMount.customLogoDataUrl.length : 0,
+    qrConfigForMount.outputMode,
+    qrConfigForMount.printSize,
+    qrConfigForMount.printTheme,
     previewSize,
   ].join("|");
 
@@ -48,18 +138,30 @@ export function LiveQrPreview({
 
       const options = buildQrStylingOptions({
         data,
-        config,
+        config: qrConfigForMount,
         size: previewSize,
         drawType: "svg",
+        monochromeBadge: isCard && standeeColors.monochromeBadge,
       });
 
-      if (!qrInstanceRef.current) {
+      const needsAttach =
+        !qrInstanceRef.current ||
+        attachedMountRef.current !== mountRef.current ||
+        mountRef.current.childElementCount === 0;
+
+      if (needsAttach) {
         const instance = new QRCodeStylingCtor(options);
         qrInstanceRef.current = instance;
+        attachedMountRef.current = mountRef.current;
         mountRef.current.innerHTML = "";
         instance.append(mountRef.current);
       } else {
-        qrInstanceRef.current.update(options);
+        qrInstanceRef.current?.update(options);
+      }
+
+      const svgEl = mountRef.current?.querySelector("svg");
+      if (svgEl && !svgEl.getAttribute("viewBox")) {
+        svgEl.setAttribute("viewBox", `0 0 ${previewSize} ${previewSize}`);
       }
 
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -79,15 +181,24 @@ export function LiveQrPreview({
     return () => {
       cancelled = true;
     };
-  }, [data, config, previewSize, styleSignature]);
+  }, [
+    data,
+    qrConfigForMount,
+    previewSize,
+    styleSignature,
+    isCard,
+    standeeColors.monochromeBadge,
+  ]);
 
-  const isCard = config.outputMode === "card";
-  const displayTitle = config.cardTitle.trim() || "WhatsApp Desk";
-  const displaySubtitle = config.cardSubtitle.trim() || "Scan to chat on WhatsApp";
+  const displayHeadline = config.cardTitle.trim() || "Chat with us on WhatsApp";
+  const displaySubtitle =
+    config.cardSubtitle.trim() || "Scan the QR code to message us directly.";
+  const displaySignoff = config.cardServiceLine.trim();
 
   return (
-    <div className="wm-stage-grid relative flex w-full flex-col items-center justify-center px-4 py-6 sm:px-8 sm:py-8">
-      <div className="mb-4 flex w-full items-center justify-between gap-2 text-xs">
+    <div className="wm-stage-grid relative flex w-full flex-col items-center justify-center px-4 py-5 sm:px-7 sm:py-6">
+      {/* Top Physical Dimension & Payload Callout Bar */}
+      <div className="mb-4 flex w-full flex-wrap items-center justify-between gap-2 text-xs">
         <span
           className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-medium ${
             isLiveNumber
@@ -99,60 +210,294 @@ export function LiveQrPreview({
           {isLiveNumber ? "Live E.164 payload" : "Sample preview"}
         </span>
 
-        <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-xs font-medium text-[var(--text-secondary)]">
-          {isCard ? "A6 counter card" : "Vector SVG"}
-        </span>
+        <div className="inline-flex items-center divide-x divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--text-secondary)]">
+          <span className="px-2 py-1 text-[var(--text-primary)]">{dimensionBadge.code}</span>
+          <span className="px-2 py-1 font-mono tabular-nums">{dimensionBadge.dimensionsMm}</span>
+          <span className="px-2 py-1 text-[var(--accent-wa)]">{dimensionBadge.dpiLabel}</span>
+        </div>
       </div>
 
-      <div
-        className={`wm-card-shadow transition-[transform,opacity] duration-150 ${
-          isCard
-            ? "w-full max-w-[336px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
-            : "rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
-        }`}
-      >
-        {isCard && (
-          <div className="mb-4 border-b border-[var(--border-hairline)] pb-3.5">
-            <div className="mb-2 flex items-center gap-2">
-              <span className="h-1.5 w-8 rounded-full bg-[var(--accent-wa)]" aria-hidden="true" />
-              <span className="text-xs font-medium text-[var(--text-secondary)]">
-                WhatsApp Direct
-              </span>
-            </div>
-            <p className="break-words text-lg font-semibold leading-snug text-[var(--text-primary)]">
-              {displayTitle}
-            </p>
-          </div>
-        )}
-
+      {/* Live Output Sheet */}
+      {isCard && isPhone ? (
+        /* PHONE SCREEN CARD (9:16 UPI-STYLE: 14% top & 14% bottom safe zones, 54% screen-width QR) */
         <div
-          className="mx-auto flex items-center justify-center overflow-hidden rounded-xl"
+          data-testid="standee-preview-sheet"
+          className="wm-card-shadow relative flex w-full max-w-[292px] flex-col justify-center overflow-hidden rounded-2xl border border-[var(--border-hairline)] px-[6%] py-[14%] transition-[transform,opacity] duration-150"
           style={{
-            backgroundColor: config.bgColor,
-            width: previewSize + 8,
-            height: previewSize + 8,
-            padding: 4,
+            aspectRatio: "9 / 16",
+            backgroundColor: standeeColors.phoneBackdrop,
           }}
         >
           <div
-            ref={mountRef}
-            role="img"
-            aria-label={isLiveNumber ? "Live WhatsApp QR code" : "Sample WhatsApp QR code"}
-            className="flex items-center justify-center [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
-          />
-        </div>
+            className="flex h-full w-full flex-col overflow-hidden rounded-2xl shadow-sm"
+            style={{
+              backgroundColor: standeeColors.phoneCardBg,
+              border: `1.5px solid ${standeeColors.phoneCardBorder}`,
+            }}
+          >
+            <div className="flex flex-1 flex-col items-center justify-between px-4 py-4 text-center">
+              <div className="flex flex-col items-center">
+                <WhatsAppLineGlyph
+                  color={standeeColors.topIconColor}
+                  className="h-5 w-5 shrink-0"
+                />
+                <p
+                  className="mt-2 line-clamp-2 text-[15px] font-semibold leading-tight"
+                  style={{ color: standeeColors.headlineColor }}
+                >
+                  {displayHeadline}
+                </p>
+                <p
+                  className="mt-1 line-clamp-2 text-[10px] leading-snug"
+                  style={{ color: standeeColors.subtitleColor }}
+                >
+                  {displaySubtitle}
+                </p>
+              </div>
 
-        {isCard && (
-          <div className="mt-4 text-center">
-            <p className="text-sm font-medium text-[var(--text-primary)]">{displaySubtitle}</p>
+              {/* 54% of 9:16 screen width = 61.36% of 88%-wide card */}
+              <div
+                className="flex aspect-square w-[61.36%] items-center justify-center overflow-hidden rounded-xl"
+                style={{
+                  backgroundColor: standeeColors.qrInteriorBg,
+                  border: `2px solid ${standeeColors.qrFrameBorder}`,
+                  padding: "10%",
+                }}
+              >
+                <div
+                  ref={mountRef}
+                  role="img"
+                  aria-label={isLiveNumber ? "Live WhatsApp QR code" : "Sample WhatsApp QR code"}
+                  className="flex h-full w-full items-center justify-center [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                />
+              </div>
+
+              <div className="flex flex-col items-center">
+                {config.cardShowPhone && (
+                  <p
+                    className="font-mono text-[11px] font-semibold tabular-nums"
+                    style={{ color: standeeColors.phoneTextColor }}
+                  >
+                    {formattedPhone}
+                  </p>
+                )}
+                {displaySignoff && (
+                  <p
+                    className="mt-0.5 truncate text-[9.5px] font-medium"
+                    style={{ color: standeeColors.signoffColor }}
+                  >
+                    {displaySignoff}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {config.cardShowScanSteps && (
+              <div
+                className="grid h-[15%] shrink-0 grid-cols-3 items-center px-2 py-1"
+                style={{
+                  backgroundColor: standeeColors.bottomBandBg,
+                  borderTop: standeeColors.bottomBandBorderTop
+                    ? `1.5px solid ${standeeColors.bottomBandBorderTop}`
+                    : "none",
+                }}
+              >
+                {STANDEE_TRUST_COLUMNS.map((col) => (
+                  <div
+                    key={col.id}
+                    className="flex flex-col items-center justify-center px-0.5 text-center"
+                  >
+                    <TrustStepIcon kind={col.id} color={standeeColors.bottomIconColor} />
+                    <span
+                      className="mt-0.5 w-full text-[7px] font-semibold leading-tight"
+                      style={{ color: standeeColors.bottomTitleColor }}
+                    >
+                      {col.title}
+                    </span>
+                    <span
+                      className="w-full text-[6px] leading-tight"
+                      style={{ color: standeeColors.bottomSubtitleColor }}
+                    >
+                      {col.subtitle}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : isCard ? (
+        /* PHYSICAL COUNTER STANDEE / POSTER / BILLING CARD (A5 / A4 / A6: 48% QR width, 26% side margins) */
+        <div
+          data-testid="standee-preview-sheet"
+          className="wm-card-shadow relative flex w-full max-w-[364px] flex-col overflow-hidden rounded-lg border border-[var(--border-hairline)] transition-[transform,opacity] duration-150"
+          style={{
+            aspectRatio: `${spec.widthMm} / ${spec.heightMm}`,
+            backgroundColor: standeeColors.canvasBg,
+          }}
+        >
+          {/* Optional 6 mm Corner Trim Marks */}
+          {config.cardIncludeCropMarks && (
+            <div className="pointer-events-none absolute inset-[3.4%]" aria-hidden="true">
+              <span
+                className="absolute -left-1.5 top-0 h-[1.5px] w-3"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+              <span
+                className="absolute -top-1.5 left-0 h-3 w-[1.5px]"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+              <span
+                className="absolute -right-1.5 top-0 h-[1.5px] w-3"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+              <span
+                className="absolute -top-1.5 right-0 h-3 w-[1.5px]"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+              <span
+                className="absolute -left-1.5 bottom-0 h-[1.5px] w-3"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+              <span
+                className="absolute -bottom-1.5 left-0 h-3 w-[1.5px]"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+              <span
+                className="absolute -right-1.5 bottom-0 h-[1.5px] w-3"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+              <span
+                className="absolute -bottom-1.5 right-0 h-3 w-[1.5px]"
+                style={{ backgroundColor: standeeColors.cropMarkColor }}
+              />
+            </div>
+          )}
+
+          {/* Top Padding 8% + 1. Icon Badge 8% */}
+          <div className="flex h-[16%] shrink-0 items-end justify-center pb-1 pt-[8%]">
+            <WhatsAppLineGlyph
+              color={standeeColors.topIconColor}
+              className="h-5 w-5 shrink-0"
+            />
+          </div>
+
+          {/* 2. Bold Shop / Action Headline (~12%) */}
+          <div className="flex h-[12%] shrink-0 items-center justify-center px-[10%] text-center">
+            <p
+              className="line-clamp-2 break-words text-[17px] font-semibold leading-tight sm:text-[18px]"
+              style={{ color: standeeColors.headlineColor }}
+            >
+              {displayHeadline}
+            </p>
+          </div>
+
+          {/* 3. Short Subtitle (~6%) */}
+          <div className="flex h-[6%] shrink-0 items-center justify-center px-[12%] text-center">
+            <p
+              className="line-clamp-2 text-[10px] leading-snug"
+              style={{ color: standeeColors.subtitleColor }}
+            >
+              {displaySubtitle}
+            </p>
+          </div>
+
+          {/* 4. Compact Centered QR Frame (~38% height, EXACTLY 48% width -> 26% calm side margins) */}
+          <div className="flex h-[38%] min-h-0 shrink-0 items-center justify-center">
+            <div
+              className="flex aspect-square w-[48%] items-center justify-center overflow-hidden rounded-lg"
+              style={{
+                backgroundColor: standeeColors.qrInteriorBg,
+                border: `2px solid ${standeeColors.qrFrameBorder}`,
+                padding: "4.8%",
+              }}
+            >
+              <div
+                ref={mountRef}
+                role="img"
+                aria-label={isLiveNumber ? "Live WhatsApp QR code" : "Sample WhatsApp QR code"}
+                className="flex h-full w-full items-center justify-center [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+              />
+            </div>
+          </div>
+
+          {/* 5. Verified Number & Closing Line (~10%) */}
+          <div className="flex h-[10%] shrink-0 flex-col items-center justify-center px-[10%] text-center">
             {config.cardShowPhone && (
-              <p className="mt-1 font-mono text-xs tabular-nums text-[var(--text-secondary)]">
+              <p
+                className="font-mono text-[11px] font-semibold tabular-nums"
+                style={{ color: standeeColors.phoneTextColor }}
+              >
                 {formattedPhone}
               </p>
             )}
+            {displaySignoff && (
+              <p
+                className="mt-0.5 truncate text-[9.5px] font-medium"
+                style={{ color: standeeColors.signoffColor }}
+              >
+                {displaySignoff}
+              </p>
+            )}
           </div>
-        )}
-      </div>
+
+          {/* Spacer ~2% */}
+          <div className="h-[2%] shrink-0" aria-hidden="true" />
+
+          {/* 6. Calm Bottom 3-Column Trust Band (~16%, full-width edge-to-edge) */}
+          <div
+            className="grid h-[16%] shrink-0 grid-cols-3 items-center px-[5%]"
+            style={{
+              backgroundColor: standeeColors.bottomBandBg,
+              borderTop: standeeColors.bottomBandBorderTop
+                ? `1.5px solid ${standeeColors.bottomBandBorderTop}`
+                : "none",
+            }}
+          >
+            {config.cardShowScanSteps &&
+              STANDEE_TRUST_COLUMNS.map((col) => (
+                <div
+                  key={col.id}
+                  className="flex flex-col items-center justify-center px-1 text-center"
+                >
+                  <TrustStepIcon kind={col.id} color={standeeColors.bottomIconColor} />
+                  <span
+                    className="mt-1 w-full truncate text-[8.5px] font-semibold leading-tight"
+                    style={{ color: standeeColors.bottomTitleColor }}
+                  >
+                    {col.title}
+                  </span>
+                  <span
+                    className="mt-0.5 w-full truncate text-[7.5px] leading-tight"
+                    style={{ color: standeeColors.bottomSubtitleColor }}
+                  >
+                    {col.subtitle}
+                  </span>
+                </div>
+              ))}
+          </div>
+        </div>
+      ) : (
+        /* RAW QR ONLY (1024x1024 with mandatory 14% white quiet zone) */
+        <div className="wm-card-shadow rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 transition-[transform,opacity] duration-150">
+          <div
+            className="mx-auto flex items-center justify-center overflow-hidden rounded-xl"
+            style={{
+              backgroundColor: effectiveConfig.bgColor,
+              width: previewSize + 8,
+              height: previewSize + 8,
+              padding: 4,
+            }}
+          >
+            <div
+              ref={mountRef}
+              role="img"
+              aria-label={isLiveNumber ? "Live WhatsApp QR code" : "Sample WhatsApp QR code"}
+              className="flex items-center justify-center [&>svg]:block [&>svg]:h-auto [&>svg]:max-w-full"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Copy, History, Trash2, X } from "lucide-react";
 import { PresetQrThumbnail } from "@/components/PresetQrThumbnail";
 import { formatPresetTimestamp, type QrPreset } from "@/lib/history";
+import { getPrintSpec } from "@/lib/print-poster";
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -150,7 +151,11 @@ export function HistoryDrawer({
 
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                     <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
-                      {preset.config.outputMode === "card" ? "Counter card" : "Raw QR"}
+                      {preset.config.outputMode === "card"
+                        ? preset.config.printSize === "phone"
+                          ? "9:16 Phone Card"
+                          : `${getPrintSpec(preset.config.printSize).code} Standee`
+                        : "Raw QR"}
                     </span>
                     <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">
                       ECC <span className="font-mono">{preset.eccLevel}</span>

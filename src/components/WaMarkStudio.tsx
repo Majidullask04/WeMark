@@ -12,6 +12,7 @@ import {
   FileText,
   History,
   Image as ImageIcon,
+  Printer,
   ShieldCheck,
   Trash2,
   Upload,
@@ -28,12 +29,20 @@ import {
   loadHistory,
   savePresetToHistory,
   type CenterBadgeMode,
+  type PrintSizePreset,
+  type PrintTheme,
   type QrCornerStyle,
   type QrDotStyle,
   type QrPreset,
   type QrStudioConfig,
   type StudioOutputMode,
 } from "@/lib/history";
+import {
+  getPrintSpec,
+  getRecommendedScanDistance,
+  PRINT_SIZE_LIST,
+  resolveEffectivePrintConfig,
+} from "@/lib/print-poster";
 import {
   CURATED_SWATCHES,
   evaluateQrContrast,
@@ -66,10 +75,15 @@ const DEFAULT_CONFIG: QrStudioConfig = {
   bgColor: "#FFFFFF",
   centerBadge: "none",
   customLogoDataUrl: null,
-  outputMode: "raw",
-  cardTitle: "MR. ELECTRICAL WORKS",
-  cardSubtitle: "Scan to chat on WhatsApp",
+  outputMode: "card",
+  printSize: "a5",
+  printTheme: "editorial-sage",
+  cardTitle: "Chat with us on WhatsApp",
+  cardSubtitle: "Scan the QR code to message us directly.",
+  cardServiceLine: "MR. ELECTRICAL WORKS",
   cardShowPhone: true,
+  cardShowScanSteps: true,
+  cardIncludeCropMarks: false,
 };
 
 export function WaMarkStudio() {
@@ -82,7 +96,10 @@ export function WaMarkStudio() {
   const logoUploadId = useId();
   const cardTitleId = useId();
   const cardSubtitleId = useId();
+  const cardServiceLineId = useId();
   const cardShowPhoneId = useId();
+  const cardShowScanStepsId = useId();
+  const cardCropMarksId = useId();
 
   const [config, setConfig] = useState<QrStudioConfig>(DEFAULT_CONFIG);
   const [phoneTouched, setPhoneTouched] = useState(false);
@@ -122,12 +139,16 @@ export function WaMarkStudio() {
     [config.country, config.rawPhone, config.message]
   );
 
+  const effectivePrintConfig = useMemo(() => resolveEffectivePrintConfig(config), [config]);
+
   const contrast = useMemo(
-    () => evaluateQrContrast(config.fgColor, config.bgColor),
-    [config.fgColor, config.bgColor]
+    () => evaluateQrContrast(effectivePrintConfig.fgColor, effectivePrintConfig.bgColor),
+    [effectivePrintConfig.fgColor, effectivePrintConfig.bgColor]
   );
 
   const eccLevel = useMemo(() => getEffectiveEccLevel(config), [config]);
+  const activePrintSpec = useMemo(() => getPrintSpec(config.printSize), [config.printSize]);
+  const scanDistance = useMemo(() => getRecommendedScanDistance(config), [config]);
 
   const showPhoneError =
     !waLink.isValid && !waLink.isEmpty && (phoneTouched || config.rawPhone.length >= 12);
@@ -143,7 +164,6 @@ export function WaMarkStudio() {
   };
 
   const handlePhoneChange = (rawValue: string) => {
-    // Allow leading '+' only when pasting an international number, otherwise sanitize aggressively.
     if (rawValue.trim().startsWith("+")) {
       const sanitizedInternational = sanitizePhoneInput(rawValue);
       const parsed = parsePhoneNumberFromString(`+${sanitizedInternational}`);
@@ -227,8 +247,8 @@ export function WaMarkStudio() {
       return;
     }
     const displayName =
-      config.outputMode === "card" && config.cardTitle.trim()
-        ? config.cardTitle.trim()
+      config.outputMode === "card"
+        ? config.cardServiceLine.trim() || config.cardTitle.trim() || waLink.formattedInternational
         : waLink.formattedInternational;
 
     const { items, storageOk } = savePresetToHistory({
@@ -365,7 +385,6 @@ export function WaMarkStudio() {
                 )}
               </div>
 
-              {/* Country Code + Phone Number Row */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-[148px_minmax(0,1fr)]">
                 <div>
                   <label
@@ -399,7 +418,7 @@ export function WaMarkStudio() {
                       onBlur={() => setPhoneTouched(true)}
                       aria-invalid={showPhoneError ? "true" : "false"}
                       aria-describedby={showPhoneError ? phoneErrorId : undefined}
-                      placeholder="98765 43210"
+                      placeholder="62944 12062"
                       className="wm-field-input h-10 w-full rounded-lg pl-3 pr-9 font-mono text-sm tabular-nums placeholder:text-[var(--text-muted)]"
                     />
                     {config.rawPhone && (
@@ -419,7 +438,6 @@ export function WaMarkStudio() {
                 </div>
               </div>
 
-              {/* Reserved error/helper line */}
               <div className="mt-1.5 min-h-[20px]" aria-live="polite">
                 {showPhoneError ? (
                   <p id={phoneErrorId} className="flex items-center gap-1.5 text-xs font-medium text-[var(--danger)]">
@@ -433,7 +451,6 @@ export function WaMarkStudio() {
                 )}
               </div>
 
-              {/* Pre-Filled Message Composer */}
               <div className="mt-4">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label
@@ -478,7 +495,6 @@ export function WaMarkStudio() {
                 </div>
               </div>
 
-              {/* Live wa.me Output Bar */}
               <div className="mt-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[var(--text-secondary)]">
@@ -556,7 +572,6 @@ export function WaMarkStudio() {
                 </span>
               </div>
 
-              {/* Geometry */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
@@ -591,179 +606,190 @@ export function WaMarkStudio() {
                 </div>
               </div>
 
-              {/* Quiet-zone Slider */}
-              <div className="mt-4">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <label
-                    htmlFor={quietZoneId}
-                    className="text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Quiet-zone margin
-                  </label>
-                  <span className="text-xs font-medium tabular-nums text-[var(--text-primary)]">
-                    <span className="font-mono">{config.quietZone}</span> px
-                  </span>
-                </div>
-                <input
-                  id={quietZoneId}
-                  type="range"
-                  min={10}
-                  max={40}
-                  step={2}
-                  value={config.quietZone}
-                  onChange={(e) => updateConfig("quietZone", Number(e.target.value))}
-                  className="wm-range"
-                />
-              </div>
-
-              {/* Color & Scannability Guard */}
-              <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[var(--text-secondary)]">
-                    Color &amp; scannability guard
-                  </span>
-                  {contrast.status === "scan-safe" ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent-wa-border)] bg-[var(--accent-wa-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent-wa)]">
-                      <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span className="font-mono tabular-nums">{contrast.headline}</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--warning-border)] bg-[var(--warning-soft)] px-2 py-0.5 text-xs font-medium text-[var(--warning)]">
-                      <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span className="font-mono tabular-nums">{contrast.ratioLabel}</span>
-                    </span>
-                  )}
-                </div>
-
-                {/* Curated Swatches */}
-                <div className="mb-3 grid grid-cols-3 gap-1.5 sm:grid-cols-5">
-                  {CURATED_SWATCHES.map((swatch) => {
-                    const isActive =
-                      config.fgColor.toUpperCase() === swatch.fg &&
-                      config.bgColor.toUpperCase() === swatch.bg;
-                    return (
-                      <button
-                        key={swatch.id}
-                        type="button"
-                        onClick={() => {
-                          setConfig((prev) => ({
-                            ...prev,
-                            fgColor: swatch.fg,
-                            bgColor: swatch.bg,
-                          }));
-                        }}
-                        aria-label={`Apply ${swatch.label} color palette`}
-                        aria-pressed={isActive}
-                        className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors duration-150 ${
-                          isActive
-                            ? "border-[var(--text-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                            : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-canvas)]"
-                        }`}
+              {config.outputMode === "raw" ? (
+                <>
+                  {/* Quiet-zone Slider in Raw QR Only mode */}
+                  <div className="mt-4">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={quietZoneId}
+                        className="text-xs font-medium text-[var(--text-secondary)]"
                       >
-                        <span
-                          className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs border border-[var(--border-hairline)]"
-                          style={{ backgroundColor: swatch.bg }}
-                          aria-hidden="true"
-                        >
-                          <span
-                            className="h-2 w-2 rounded-[1px]"
-                            style={{ backgroundColor: swatch.fg }}
-                          />
+                        Quiet-zone margin (min 14% enforced)
+                      </label>
+                      <span className="text-xs font-medium tabular-nums text-[var(--text-primary)]">
+                        <span className="font-mono">{config.quietZone}</span> px
+                      </span>
+                    </div>
+                    <input
+                      id={quietZoneId}
+                      type="range"
+                      min={10}
+                      max={40}
+                      step={2}
+                      value={config.quietZone}
+                      onChange={(e) => updateConfig("quietZone", Number(e.target.value))}
+                      className="wm-range"
+                    />
+                  </div>
+
+                  {/* Color & Scannability Guard in Raw QR Only mode */}
+                  <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
+                        Color &amp; scannability guard
+                      </span>
+                      {contrast.status === "scan-safe" ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent-wa-border)] bg-[var(--accent-wa-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent-wa)]">
+                          <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          <span className="font-mono tabular-nums">{contrast.headline}</span>
                         </span>
-                        <span className="truncate">{swatch.shortLabel}</span>
-                      </button>
-                    );
-                  })}
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--warning-border)] bg-[var(--warning-soft)] px-2 py-0.5 text-xs font-medium text-[var(--warning)]">
+                          <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          <span className="font-mono tabular-nums">{contrast.ratioLabel}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mb-3 grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                      {CURATED_SWATCHES.map((swatch) => {
+                        const isActive =
+                          config.fgColor.toUpperCase() === swatch.fg &&
+                          config.bgColor.toUpperCase() === swatch.bg;
+                        return (
+                          <button
+                            key={swatch.id}
+                            type="button"
+                            onClick={() => {
+                              setConfig((prev) => ({
+                                ...prev,
+                                fgColor: swatch.fg,
+                                bgColor: swatch.bg,
+                              }));
+                            }}
+                            aria-label={`Apply ${swatch.label} color palette`}
+                            aria-pressed={isActive}
+                            className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors duration-150 ${
+                              isActive
+                                ? "border-[var(--text-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                                : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-canvas)]"
+                            }`}
+                          >
+                            <span
+                              className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-xs border border-[var(--border-hairline)]"
+                              style={{ backgroundColor: swatch.bg }}
+                              aria-hidden="true"
+                            >
+                              <span
+                                className="h-2 w-2 rounded-[1px]"
+                                style={{ backgroundColor: swatch.fg }}
+                              />
+                            </span>
+                            <span className="truncate">{swatch.shortLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor={fgHexId}
+                          className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                        >
+                          Foreground (modules)
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            aria-label="Foreground color picker"
+                            value={config.fgColor}
+                            onChange={(e) => updateConfig("fgColor", e.target.value.toUpperCase())}
+                            className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-1"
+                          />
+                          <input
+                            id={fgHexId}
+                            type="text"
+                            maxLength={7}
+                            value={fgHexDraft}
+                            onChange={(e) => handleHexChange("fgColor", e.target.value)}
+                            onBlur={() => setFgHexDraft(config.fgColor)}
+                            className="wm-field-input h-10 w-full rounded-lg px-3 font-mono text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={bgHexId}
+                          className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                        >
+                          Background (quiet zone)
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            aria-label="Background color picker"
+                            value={config.bgColor}
+                            onChange={(e) => updateConfig("bgColor", e.target.value.toUpperCase())}
+                            className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-1"
+                          />
+                          <input
+                            id={bgHexId}
+                            type="text"
+                            maxLength={7}
+                            value={bgHexDraft}
+                            onChange={(e) => handleHexChange("bgColor", e.target.value)}
+                            onBlur={() => setBgHexDraft(config.bgColor)}
+                            className="wm-field-input h-10 w-full rounded-lg px-3 font-mono text-sm"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {contrast.status !== "scan-safe" && (
+                      <div
+                        role="alert"
+                        className="wm-pop-in mt-3 flex flex-col justify-between gap-3 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3 sm:flex-row sm:items-center"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[var(--warning)]">
+                            {contrast.headline}
+                          </p>
+                          <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                            {contrast.detail}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfig((prev) => ({
+                              ...prev,
+                              fgColor: contrast.suggestedFg,
+                              bgColor: contrast.suggestedBg,
+                            }));
+                          }}
+                          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-wa)] px-3 text-xs font-medium text-[var(--accent-wa-ink)] whitespace-nowrap transition-colors duration-150 hover:bg-[var(--accent-wa-hover)]"
+                        >
+                          <Wand2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          Fix Contrast
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5 text-xs">
+                  <span className="text-[var(--text-secondary)]">
+                    Standee colors and 10% quiet zone are locked to the curated print theme.
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-wa)]">
+                    <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="font-mono tabular-nums">{contrast.headline}</span>
+                  </span>
                 </div>
-
-                {/* Hex Inputs */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor={fgHexId}
-                      className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Foreground (modules)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        aria-label="Foreground color picker"
-                        value={config.fgColor}
-                        onChange={(e) => updateConfig("fgColor", e.target.value.toUpperCase())}
-                        className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-1"
-                      />
-                      <input
-                        id={fgHexId}
-                        type="text"
-                        maxLength={7}
-                        value={fgHexDraft}
-                        onChange={(e) => handleHexChange("fgColor", e.target.value)}
-                        onBlur={() => setFgHexDraft(config.fgColor)}
-                        className="wm-field-input h-10 w-full rounded-lg px-3 font-mono text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor={bgHexId}
-                      className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Background (quiet zone)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        aria-label="Background color picker"
-                        value={config.bgColor}
-                        onChange={(e) => updateConfig("bgColor", e.target.value.toUpperCase())}
-                        className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-1"
-                      />
-                      <input
-                        id={bgHexId}
-                        type="text"
-                        maxLength={7}
-                        value={bgHexDraft}
-                        onChange={(e) => handleHexChange("bgColor", e.target.value)}
-                        onBlur={() => setBgHexDraft(config.bgColor)}
-                        className="wm-field-input h-10 w-full rounded-lg px-3 font-mono text-sm"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Contrast Warning Banner */}
-                {contrast.status !== "scan-safe" && (
-                  <div
-                    role="alert"
-                    className="wm-pop-in mt-3 flex flex-col justify-between gap-3 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3 sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[var(--warning)]">
-                        {contrast.headline}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                        {contrast.detail}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfig((prev) => ({
-                          ...prev,
-                          fgColor: contrast.suggestedFg,
-                          bgColor: contrast.suggestedBg,
-                        }));
-                      }}
-                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-wa)] px-3 text-xs font-medium text-[var(--accent-wa-ink)] whitespace-nowrap transition-colors duration-150 hover:bg-[var(--accent-wa-hover)]"
-                    >
-                      <Wand2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      Fix Contrast
-                    </button>
-                  </div>
-                )}
-              </div>
+              )}
 
               {/* Center Badge */}
               <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
@@ -849,92 +875,210 @@ export function WaMarkStudio() {
               </div>
             </section>
 
-            {/* STEP 3: Print Counter Card Mode */}
+            {/* STEP 3: Shopfront & Counter Print Studio */}
             <section aria-labelledby="step-3-heading" className="p-5 sm:p-6">
-              <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="mb-4 flex flex-col gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] font-mono text-xs font-medium tabular-nums text-[var(--text-secondary)]">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] font-mono text-xs font-medium tabular-nums text-[var(--text-secondary)]">
                     03
                   </span>
                   <h2 id="step-3-heading" className="text-base font-semibold text-[var(--text-primary)]">
-                    Print Counter Card Mode
+                    Shopfront &amp; Counter Print Studio
                   </h2>
                 </div>
 
-                <div className="w-full sm:w-56">
+                <div className="w-full">
                   <SegmentedControl<StudioOutputMode>
-                    label="Output frame mode"
+                    label="Output studio mode"
                     value={config.outputMode}
                     onChange={(val) => updateConfig("outputMode", val)}
+                    gridTemplateColumns="minmax(0, 1.28fr) minmax(0, 0.72fr)"
                     options={[
-                      { value: "raw", label: "Raw QR" },
-                      { value: "card", label: "Counter Card" },
+                      { value: "card", label: "Shopfront Standee" },
+                      { value: "raw", label: "Raw QR Only" },
                     ]}
                   />
                 </div>
               </div>
 
               {config.outputMode === "card" ? (
-                <div className="wm-pop-in space-y-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
+                <div className="wm-pop-in space-y-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
+                  {/* Camera-Optimized Export Presets */}
                   <div>
-                    <label
-                      htmlFor={cardTitleId}
-                      className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                    <span className="mb-2 block text-xs font-medium text-[var(--text-secondary)]">
+                      Standee &amp; phone scan presets
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Standee and phone scan presets"
+                      className="grid grid-cols-1 gap-2 sm:grid-cols-2"
                     >
-                      Business or display name
-                    </label>
-                    <input
-                      id={cardTitleId}
-                      type="text"
-                      maxLength={60}
-                      value={config.cardTitle}
-                      onChange={(e) => updateConfig("cardTitle", e.target.value)}
-                      placeholder="MR. ELECTRICAL WORKS"
-                      className="wm-field-input h-10 w-full rounded-lg px-3 text-sm font-medium placeholder:text-[var(--text-muted)]"
+                      {PRINT_SIZE_LIST.map((spec) => {
+                        const active = config.printSize === spec.id;
+                        return (
+                          <button
+                            key={spec.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => updateConfig("printSize", spec.id as PrintSizePreset)}
+                            className={`flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 ${
+                              active
+                                ? "border-[var(--accent-wa)] bg-[var(--bg-surface)] ring-1 ring-[var(--accent-wa)]"
+                                : "border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)]"
+                            }`}
+                          >
+                            <div className="flex w-full items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                {spec.label}
+                              </span>
+                              <span className="shrink-0 font-mono text-[11px] font-medium tabular-nums text-[var(--text-secondary)]">
+                                {spec.dimensionLabel}
+                              </span>
+                            </div>
+                            <span className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                              {spec.useCase}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 3 Curated Print Themes */}
+                  <div>
+                    <span className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                      Curated print theme
+                    </span>
+                    <SegmentedControl<PrintTheme>
+                      label="Curated print theme"
+                      value={config.printTheme}
+                      onChange={(val) => updateConfig("printTheme", val)}
+                      stackOnMobile
+                      options={[
+                        { value: "editorial-sage", label: "Editorial Sage" },
+                        { value: "whatsapp-signal", label: "WhatsApp Signal" },
+                        { value: "bw-laser", label: "B&W Laser Safe" },
+                      ]}
                     />
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor={cardSubtitleId}
-                      className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Subtitle / call to action
-                    </label>
-                    <input
-                      id={cardSubtitleId}
-                      type="text"
-                      maxLength={70}
-                      value={config.cardSubtitle}
-                      onChange={(e) => updateConfig("cardSubtitle", e.target.value)}
-                      placeholder="Scan to chat on WhatsApp"
-                      className="wm-field-input h-10 w-full rounded-lg px-3 text-sm placeholder:text-[var(--text-muted)]"
-                    />
+                  {/* Standee Copy Fields */}
+                  <div className="space-y-3 border-t border-[var(--border-hairline)] pt-3">
+                    <div>
+                      <label
+                        htmlFor={cardTitleId}
+                        className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                      >
+                        Headline / greeting
+                      </label>
+                      <input
+                        id={cardTitleId}
+                        type="text"
+                        maxLength={60}
+                        value={config.cardTitle}
+                        onChange={(e) => updateConfig("cardTitle", e.target.value)}
+                        placeholder="Chat with us on WhatsApp"
+                        className="wm-field-input h-10 w-full rounded-lg px-3 text-sm font-medium placeholder:text-[var(--text-muted)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={cardSubtitleId}
+                        className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                      >
+                        Subtitle
+                      </label>
+                      <input
+                        id={cardSubtitleId}
+                        type="text"
+                        maxLength={85}
+                        value={config.cardSubtitle}
+                        onChange={(e) => updateConfig("cardSubtitle", e.target.value)}
+                        placeholder="Scan the QR code to message us directly."
+                        className="wm-field-input h-10 w-full rounded-lg px-3 text-sm placeholder:text-[var(--text-muted)]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={cardServiceLineId}
+                        className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
+                      >
+                        Shop name / closing line (optional)
+                      </label>
+                      <input
+                        id={cardServiceLineId}
+                        type="text"
+                        maxLength={65}
+                        value={config.cardServiceLine}
+                        onChange={(e) => updateConfig("cardServiceLine", e.target.value)}
+                        placeholder="MR. ELECTRICAL WORKS"
+                        className="wm-field-input h-10 w-full rounded-lg px-3 text-sm placeholder:text-[var(--text-muted)]"
+                      />
+                    </div>
                   </div>
 
-                  <label
-                    htmlFor={cardShowPhoneId}
-                    className="flex cursor-pointer items-center gap-2.5 pt-1 text-xs font-medium text-[var(--text-primary)]"
-                  >
-                    <input
-                      id={cardShowPhoneId}
-                      type="checkbox"
-                      checked={config.cardShowPhone}
-                      onChange={(e) => updateConfig("cardShowPhone", e.target.checked)}
-                      className="h-4 w-4 rounded border-[var(--border-control)] accent-[var(--accent-wa)]"
-                    />
-                    <span>Display formatted phone number on card</span>
-                  </label>
+                  {/* Standee Toggles */}
+                  <div className="space-y-2 border-t border-[var(--border-hairline)] pt-3">
+                    <label
+                      htmlFor={cardShowPhoneId}
+                      className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      <input
+                        id={cardShowPhoneId}
+                        type="checkbox"
+                        checked={config.cardShowPhone}
+                        onChange={(e) => updateConfig("cardShowPhone", e.target.checked)}
+                        className="h-4 w-4 rounded border-[var(--border-control)] accent-[var(--accent-wa)]"
+                      />
+                      <span>Show verified phone number below QR frame</span>
+                    </label>
+
+                    <label
+                      htmlFor={cardShowScanStepsId}
+                      className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      <input
+                        id={cardShowScanStepsId}
+                        type="checkbox"
+                        checked={config.cardShowScanSteps}
+                        onChange={(e) => updateConfig("cardShowScanSteps", e.target.checked)}
+                        className="h-4 w-4 rounded border-[var(--border-control)] accent-[var(--accent-wa)]"
+                      />
+                      <span>Show 3-column bottom trust band</span>
+                    </label>
+
+                    {config.printSize !== "phone" && (
+                      <label
+                        htmlFor={cardCropMarksId}
+                        className="flex min-h-[28px] cursor-pointer items-center gap-2.5 text-xs font-medium text-[var(--text-primary)]"
+                      >
+                        <input
+                          id={cardCropMarksId}
+                          type="checkbox"
+                          checked={config.cardIncludeCropMarks}
+                          onChange={(e) => updateConfig("cardIncludeCropMarks", e.target.checked)}
+                          className="h-4 w-4 rounded border-[var(--border-control)] accent-[var(--accent-wa)]"
+                        />
+                        <span>Include 6 mm corner trim marks on PNG and PDF export</span>
+                      </label>
+                    )}
+                  </div>
                 </div>
               ) : (
-                <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-                  Switch to Counter Card to frame your QR code with a business title, call-to-action caption, and A6 print-ready layout.
-                </p>
+                <div className="flex items-start gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 text-xs text-[var(--text-secondary)]">
+                  <Printer className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} aria-hidden="true" />
+                  <p className="leading-relaxed">
+                    Switch to Shopfront Standee for acrylic A5/A4/A6 print standees and 9:16 UPI-style phone scan cards with camera-locked whitespace.
+                  </p>
+                </div>
               )}
             </section>
           </div>
 
-          {/* RIGHT PANE: Sticky Live Preview & Export Stage */}
+          {/* RIGHT PANE: Sticky Live Preview, Physical Print & Export Stage */}
           <aside className="min-w-0 lg:sticky lg:top-[76px]">
             <div className="overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
               <LiveQrPreview
@@ -969,7 +1113,7 @@ export function WaMarkStudio() {
                 </div>
 
                 <div className="bg-[var(--bg-canvas)] px-3.5 py-2.5">
-                  <span className="block text-[11px] text-[var(--text-muted)]">Contrast</span>
+                  <span className="block text-[11px] text-[var(--text-muted)]">Contrast ratio</span>
                   <span
                     className={`mt-0.5 block font-mono text-xs font-medium tabular-nums ${
                       contrast.status === "scan-safe"
@@ -982,9 +1126,9 @@ export function WaMarkStudio() {
                 </div>
 
                 <div className="bg-[var(--bg-canvas)] px-3.5 py-2.5">
-                  <span className="block text-[11px] text-[var(--text-muted)]">Resolution</span>
+                  <span className="block text-[11px] text-[var(--text-muted)]">Scan distance</span>
                   <span className="mt-0.5 block font-mono text-xs font-medium tabular-nums text-[var(--text-primary)]">
-                    {config.outputMode === "card" ? "1600x2160" : "2048x2048"}
+                    {scanDistance}
                   </span>
                 </div>
               </div>
@@ -1002,8 +1146,8 @@ export function WaMarkStudio() {
                     {exportBusy === "png"
                       ? "Rendering PNG..."
                       : config.outputMode === "card"
-                        ? "Download Card PNG"
-                        : "Download PNG (2048px)"}
+                        ? "Download PNG"
+                        : "Download Raw PNG (1024px)"}
                   </span>
                 </button>
 
@@ -1048,13 +1192,13 @@ export function WaMarkStudio() {
                     <p className="text-xs font-medium text-[var(--danger)]">{exportError}</p>
                   ) : !waLink.isValid ? (
                     <p className="text-xs text-[var(--text-muted)]">
-                      Enter a valid WhatsApp phone number to enable PNG, SVG, Print PDF, and History saving.
+                      Enter a valid WhatsApp phone number to enable lossless PNG, SVG, and PDF exports.
                     </p>
                   ) : (
                     <p className="text-xs text-[var(--text-muted)]">
                       {config.outputMode === "card"
-                        ? "Print PDF exports an A6 (105 x 148 mm) counter display card."
-                        : "PNG exports at 2048 x 2048 px; SVG exports resolution-independent vectors."}
+                        ? `${activePrintSpec.label}: lossless PNG (${activePrintSpec.pxWidth} x ${activePrintSpec.pxHeight} px) and exact ${activePrintSpec.widthMm} x ${activePrintSpec.heightMm} mm PDF.`
+                        : "Raw QR Only: lossless 1024 x 1024 px PNG and SVG with mandatory 14% white quiet zone."}
                     </p>
                   )}
                 </div>

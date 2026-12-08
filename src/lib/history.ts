@@ -4,6 +4,8 @@ export type QrDotStyle = "square" | "rounded" | "dots";
 export type QrCornerStyle = "square" | "extra-rounded" | "dot";
 export type CenterBadgeMode = "none" | "whatsapp" | "logo";
 export type StudioOutputMode = "raw" | "card";
+export type PrintSizePreset = "a5" | "phone" | "a4" | "a6";
+export type PrintTheme = "editorial-sage" | "whatsapp-signal" | "bw-laser";
 
 export interface QrStudioConfig {
   country: CountryCode;
@@ -17,9 +19,14 @@ export interface QrStudioConfig {
   centerBadge: CenterBadgeMode;
   customLogoDataUrl: string | null;
   outputMode: StudioOutputMode;
+  printSize: PrintSizePreset;
+  printTheme: PrintTheme;
   cardTitle: string;
   cardSubtitle: string;
+  cardServiceLine: string;
   cardShowPhone: boolean;
+  cardShowScanSteps: boolean;
+  cardIncludeCropMarks: boolean;
 }
 
 export interface QrPreset {
@@ -44,6 +51,54 @@ const DOT_STYLES = new Set(["square", "rounded", "dots"]);
 const CORNER_STYLES = new Set(["square", "extra-rounded", "dot"]);
 const BADGE_MODES = new Set(["none", "whatsapp", "logo"]);
 const OUTPUT_MODES = new Set(["raw", "card"]);
+const PRINT_SIZES = new Set<PrintSizePreset>(["a5", "phone", "a4", "a6"]);
+const PRINT_THEMES = new Set<PrintTheme>(["editorial-sage", "whatsapp-signal", "bw-laser"]);
+
+function coercePrintSize(rawSize: unknown): PrintSizePreset {
+  if (PRINT_SIZES.has(rawSize as PrintSizePreset)) return rawSize as PrintSizePreset;
+  return "a5";
+}
+
+function coercePrintTheme(rawTheme: unknown): PrintTheme {
+  if (rawTheme === "bold-signal") return "whatsapp-signal";
+  if (PRINT_THEMES.has(rawTheme as PrintTheme)) return rawTheme as PrintTheme;
+  return "editorial-sage";
+}
+
+export function normalizeStudioConfig(raw: Partial<QrStudioConfig>): QrStudioConfig {
+  return {
+    country: (raw.country ?? "IN") as CountryCode,
+    rawPhone: typeof raw.rawPhone === "string" ? raw.rawPhone : "",
+    message: typeof raw.message === "string" ? raw.message : "",
+    dotStyle: DOT_STYLES.has(String(raw.dotStyle)) ? (raw.dotStyle as QrDotStyle) : "square",
+    cornerStyle: CORNER_STYLES.has(String(raw.cornerStyle))
+      ? (raw.cornerStyle as QrCornerStyle)
+      : "square",
+    quietZone: typeof raw.quietZone === "number" ? raw.quietZone : 18,
+    fgColor: typeof raw.fgColor === "string" ? raw.fgColor : "#0F1412",
+    bgColor: typeof raw.bgColor === "string" ? raw.bgColor : "#FFFFFF",
+    centerBadge: BADGE_MODES.has(String(raw.centerBadge))
+      ? (raw.centerBadge as CenterBadgeMode)
+      : "none",
+    customLogoDataUrl: typeof raw.customLogoDataUrl === "string" ? raw.customLogoDataUrl : null,
+    outputMode: OUTPUT_MODES.has(String(raw.outputMode))
+      ? (raw.outputMode as StudioOutputMode)
+      : "card",
+    printSize: coercePrintSize(raw.printSize),
+    printTheme: coercePrintTheme(raw.printTheme),
+    cardTitle: typeof raw.cardTitle === "string" ? raw.cardTitle : "Chat with us on WhatsApp",
+    cardSubtitle:
+      typeof raw.cardSubtitle === "string"
+        ? raw.cardSubtitle
+        : "Scan the QR code to message us directly.",
+    cardServiceLine:
+      typeof raw.cardServiceLine === "string" ? raw.cardServiceLine : "MR. ELECTRICAL WORKS",
+    cardShowPhone: typeof raw.cardShowPhone === "boolean" ? raw.cardShowPhone : true,
+    cardShowScanSteps: typeof raw.cardShowScanSteps === "boolean" ? raw.cardShowScanSteps : true,
+    cardIncludeCropMarks:
+      typeof raw.cardIncludeCropMarks === "boolean" ? raw.cardIncludeCropMarks : false,
+  };
+}
 
 function isValidPreset(item: unknown): item is QrPreset {
   if (!isRecord(item) || !isRecord(item.config)) return false;
@@ -81,7 +136,10 @@ export function loadHistory(): QrPreset[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidPreset);
+    return parsed.filter(isValidPreset).map((preset) => ({
+      ...preset,
+      config: normalizeStudioConfig(preset.config),
+    }));
   } catch {
     return [];
   }
@@ -106,7 +164,6 @@ export function savePresetToHistory(
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-  // Avoid storing oversized custom logo data URLs in localStorage if they exceed ~180KB.
   const safeLogo =
     input.config.customLogoDataUrl && input.config.customLogoDataUrl.length > 180_000
       ? null
@@ -117,7 +174,7 @@ export function savePresetToHistory(
     id,
     createdAt: new Date().toISOString(),
     config: {
-      ...input.config,
+      ...normalizeStudioConfig(input.config),
       customLogoDataUrl: safeLogo,
     },
   };

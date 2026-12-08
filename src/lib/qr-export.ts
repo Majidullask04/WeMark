@@ -1,5 +1,6 @@
 import type { Options as QrStylingOptions } from "qr-code-styling";
 import type { QrStudioConfig } from "./history";
+import { RAW_QR_EXPORT_PX, RAW_QR_QUIET_ZONE_RATIO } from "./print-poster";
 
 export const SAMPLE_WA_URL = "https://wa.me/919876543210";
 export const SAMPLE_FORMATTED_PHONE = "+91 98765 43210";
@@ -23,9 +24,12 @@ export function getEffectiveEccLevel(config: QrStudioConfig): "M" | "H" {
   return "M";
 }
 
-export function getCenterBadgeImage(config: QrStudioConfig): string | undefined {
+export function getCenterBadgeImage(
+  config: QrStudioConfig,
+  monochromeBadge = false
+): string | undefined {
   if (config.centerBadge === "whatsapp") {
-    return getWhatsAppBadgeDataUrl("#15803D");
+    return getWhatsAppBadgeDataUrl(monochromeBadge ? "#0F1412" : "#15803D");
   }
   if (config.centerBadge === "logo" && config.customLogoDataUrl) {
     return config.customLogoDataUrl;
@@ -38,10 +42,11 @@ export function buildQrStylingOptions(params: {
   config: QrStudioConfig;
   size: number;
   drawType?: "svg" | "canvas";
+  monochromeBadge?: boolean;
 }): Partial<QrStylingOptions> {
-  const { data, config, size, drawType = "svg" } = params;
+  const { data, config, size, drawType = "svg", monochromeBadge = false } = params;
   const ecc = getEffectiveEccLevel(config);
-  const image = getCenterBadgeImage(config);
+  const image = getCenterBadgeImage(config, monochromeBadge);
   const scaledMargin = Math.round(config.quietZone * (size / 300));
   const scaledImageMargin = Math.max(4, Math.round(6 * (size / 300)));
 
@@ -82,7 +87,7 @@ export function buildQrStylingOptions(params: {
   };
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
+export function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -93,7 +98,7 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
+export function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
@@ -109,11 +114,12 @@ function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
   });
 }
 
-async function generateQrBlob(
+export async function generateQrBlob(
   data: string,
   config: QrStudioConfig,
   size: number,
-  extension: "png" | "svg"
+  extension: "png" | "svg",
+  monochromeBadge = false
 ): Promise<Blob> {
   const { default: QRCodeStyling } = await import("qr-code-styling");
   const instance = new QRCodeStyling(
@@ -122,6 +128,7 @@ async function generateQrBlob(
       config,
       size,
       drawType: extension === "svg" ? "svg" : "canvas",
+      monochromeBadge,
     })
   );
   const raw = await instance.getRawData(extension);
@@ -131,281 +138,34 @@ async function generateQrBlob(
   return raw instanceof Blob ? raw : new Blob([new Uint8Array(raw)]);
 }
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function wrapTextLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  maxLines: number
-): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  const lines: string[] = [];
-  let current = words[0];
-
-  for (let i = 1; i < words.length; i++) {
-    const candidate = `${current} ${words[i]}`;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else {
-      lines.push(current);
-      current = words[i];
-      if (lines.length === maxLines - 1) {
-        // Append remainder truncated cleanly if overflowing maxLines
-        const rest = [current, ...words.slice(i + 1)].join(" ");
-        let trimmed = rest;
-        while (ctx.measureText(`${trimmed}...`).width > maxWidth && trimmed.length > 1) {
-          trimmed = trimmed.slice(0, -1);
-        }
-        lines.push(trimmed === rest ? rest : `${trimmed}...`);
-        return lines;
-      }
-    }
-  }
-  lines.push(current);
-  return lines.map((line) => {
-    if (ctx.measureText(line).width <= maxWidth) return line;
-    let trimmed = line;
-    while (trimmed.length > 1 && ctx.measureText(`${trimmed}...`).width > maxWidth) {
-      trimmed = trimmed.slice(0, -1);
-    }
-    return trimmed === line ? line : `${trimmed.trimEnd()}...`;
-  });
-}
-
-function getExportFonts(): { sans: string; mono: string } {
-  const fallback = {
-    sans: "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
-    mono: "'JetBrains Mono', ui-monospace, monospace",
-  };
-
-  if (typeof window === "undefined") return fallback;
-
-  const rootStyles = window.getComputedStyle(document.documentElement);
-  const sansFamily = rootStyles.getPropertyValue("--font-inter").trim();
-  const monoFamily = rootStyles.getPropertyValue("--font-jetbrains-mono").trim();
-
-  return {
-    sans: sansFamily ? `${sansFamily}, sans-serif` : fallback.sans,
-    mono: monoFamily ? `${monoFamily}, monospace` : fallback.mono,
-  };
-}
-
-function fitCanvasFontSize(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  preferredSize: number,
-  minSize: number,
-  weight: number,
-  family: string
-): number {
-  let size = preferredSize;
-  ctx.font = `${weight} ${size}px ${family}`;
-  while (ctx.measureText(text).width > maxWidth && size > minSize) {
-    size -= 2;
-    ctx.font = `${weight} ${size}px ${family}`;
-  }
-  return size;
-}
-
-function wrapSvgTitle(text: string, maxWidth: number, fontSize: number, maxLines: number): string[] {
-  const maxChars = Math.max(8, Math.floor(maxWidth / (fontSize * 0.56)));
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return ["WhatsApp Desk"];
-
-  const lines: string[] = [];
-  let current = "";
-
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= maxChars) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word.length > maxChars ? word.slice(0, maxChars) : word;
-    }
-  }
-  if (current) lines.push(current);
-
-  if (lines.length > maxLines) {
-    const remainder = lines.slice(maxLines - 1).join(" ");
-    lines.length = maxLines - 1;
-    let trimmed = remainder;
-    while (trimmed.length > 1 && `${trimmed}...`.length > maxChars) {
-      trimmed = trimmed.slice(0, -1);
-    }
-    lines.push(`${trimmed.trimEnd()}...`);
-  }
-
-  return lines;
-}
-
-function estimateSvgTextWidth(text: string, fontSize: number): number {
-  let units = 0;
-  for (const char of text) {
-    if (/[MW@#%&Q]/.test(char)) units += 0.9;
-    else if (/[A-Z0-9]/.test(char)) units += 0.68;
-    else if (/[ilI.,'`|!]/.test(char)) units += 0.3;
-    else if (/\s/.test(char)) units += 0.3;
-    else units += 0.58;
-  }
-  return units * fontSize;
-}
-
-async function renderCounterCardCanvas(params: {
-  data: string;
-  formattedPhone: string;
-  config: QrStudioConfig;
-}): Promise<HTMLCanvasElement> {
-  const { data, formattedPhone, config } = params;
-  const width = 1600;
-  const height = 2160;
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas 2D context unavailable.");
-
-  if (typeof document !== "undefined" && document.fonts?.ready) {
-    await document.fonts.ready;
-  }
-  const fonts = getExportFonts();
-
-  // Background paper
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(0, 0, width, height);
-
-  // Outer precision card border
-  const pad = 64;
-  drawRoundedRect(ctx, pad, pad, width - pad * 2, height - pad * 2, 32);
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "#DCE1DD";
-  ctx.stroke();
-
-  // Top green accent bar
-  ctx.fillStyle = "#15803D";
-  drawRoundedRect(ctx, pad + 72, pad + 72, 96, 12, 6);
-  ctx.fill();
-
-  // Header label
-  ctx.fillStyle = "#4D5953";
-  ctx.font = `500 34px ${fonts.sans}`;
-  ctx.textBaseline = "middle";
-  ctx.fillText("WhatsApp Direct", pad + 188, pad + 78);
-
-  // Business / Display Name
-  const titleText = config.cardTitle.trim() || "WhatsApp Desk";
-  ctx.fillStyle = "#0F1412";
-  ctx.font = `600 66px ${fonts.sans}`;
-  ctx.textBaseline = "top";
-  const titleLines = wrapTextLines(ctx, titleText, width - (pad + 72) * 2, 2);
-  let yCursor = pad + 148;
-  for (const line of titleLines) {
-    ctx.fillText(line, pad + 72, yCursor);
-    yCursor += 80;
-  }
-
-  // Hairline divider above QR well
-  const dividerY = Math.max(yCursor + 36, 400);
-  ctx.strokeStyle = "#DCE1DD";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(pad + 72, dividerY);
-  ctx.lineTo(width - pad - 72, dividerY);
-  ctx.stroke();
-
-  // Render high-res QR code into framed well
-  const qrSize = 1120;
-  const qrBlob = await generateQrBlob(data, config, 1400, "png");
-  const qrImg = await loadImageFromBlob(qrBlob);
-  const qrX = (width - qrSize) / 2;
-  const qrY = dividerY + 68;
-
-  drawRoundedRect(ctx, qrX - 24, qrY - 24, qrSize + 48, qrSize + 48, 24);
-  ctx.fillStyle = config.bgColor;
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "#DCE1DD";
-  ctx.stroke();
-
-  ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
-
-  // Bottom footer section
-  const footerStartY = qrY + qrSize + 84;
-  const subtitleText = config.cardSubtitle.trim() || "Scan to chat on WhatsApp";
-  ctx.fillStyle = "#0F1412";
-  fitCanvasFontSize(ctx, subtitleText, width - (pad + 72) * 2, 44, 26, 500, fonts.sans);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  ctx.fillText(subtitleText, width / 2, footerStartY);
-
-  if (config.cardShowPhone && formattedPhone) {
-    ctx.fillStyle = "#4D5953";
-    ctx.font = `500 38px ${fonts.mono}`;
-    ctx.fillText(formattedPhone, width / 2, footerStartY + 70);
-  }
-
-  // Subtle WaMark provenance footer
-  ctx.fillStyle = "#5C6862";
-  ctx.font = `400 26px ${fonts.mono}`;
-  ctx.fillText("wamark / wa.me", width / 2, height - pad - 56);
-
-  return canvas;
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
+/**
+ * Exports lossless PNG:
+ * - Standee / Phone Card mode: exact 300 DPI or 1080x1920 via /lib/export-standee.ts
+ * - Raw QR Only mode: 1024x1024 px with mandatory 14% white quiet zone on all sides
+ * Lossy JPG export is intentionally banned.
+ */
 export async function exportQrPng(params: {
   data: string;
   digitsOnly: string;
   formattedPhone: string;
   config: QrStudioConfig;
 }): Promise<void> {
-  const { data, digitsOnly, formattedPhone, config } = params;
+  const { data, digitsOnly, config } = params;
   if (config.outputMode === "raw") {
-    const blob = await generateQrBlob(data, config, 2048, "png");
-    triggerBlobDownload(blob, `wamark-${digitsOnly}-2048px.png`);
+    const rawConfig: QrStudioConfig = {
+      ...config,
+      quietZone: Math.max(
+        config.quietZone,
+        Math.round(300 * RAW_QR_QUIET_ZONE_RATIO)
+      ),
+    };
+    const blob = await generateQrBlob(data, rawConfig, RAW_QR_EXPORT_PX, "png");
+    triggerBlobDownload(blob, `wamark-raw-${digitsOnly}.png`);
     return;
   }
 
-  const canvas = await renderCounterCardCanvas({ data, formattedPhone, config });
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => {
-      if (b) resolve(b);
-      else reject(new Error("Failed to encode PNG card."));
-    }, "image/png");
-  });
-  triggerBlobDownload(blob, `wamark-card-${digitsOnly}.png`);
+  const { exportStandeePng } = await import("./export-standee");
+  await exportStandeePng(params);
 }
 
 export async function exportQrSvg(params: {
@@ -414,68 +174,26 @@ export async function exportQrSvg(params: {
   formattedPhone: string;
   config: QrStudioConfig;
 }): Promise<void> {
-  const { data, digitsOnly, formattedPhone, config } = params;
-  const qrBlob = await generateQrBlob(data, config, 560, "svg");
-  const qrSvgText = await qrBlob.text();
-
+  const { data, digitsOnly, config } = params;
   if (config.outputMode === "raw") {
+    const rawConfig: QrStudioConfig = {
+      ...config,
+      quietZone: Math.max(
+        config.quietZone,
+        Math.round(300 * RAW_QR_QUIET_ZONE_RATIO)
+      ),
+    };
+    const qrBlob = await generateQrBlob(data, rawConfig, RAW_QR_EXPORT_PX, "svg");
+    const qrSvgText = await qrBlob.text();
     triggerBlobDownload(
       new Blob([qrSvgText], { type: "image/svg+xml;charset=utf-8" }),
-      `wamark-${digitsOnly}.svg`
+      `wamark-raw-${digitsOnly}.svg`
     );
     return;
   }
 
-  // Extract inner SVG content & viewBox to nest cleanly in a standalone vector Counter Card SVG.
-  const innerMatch = qrSvgText.match(/<svg([^>]*)>([\s\S]*)<\/svg>/i);
-  const innerBody = innerMatch ? innerMatch[2] : "";
-  const rawTitle = config.cardTitle.trim() || "WhatsApp Desk";
-  const rawSubtitle = config.cardSubtitle.trim() || "Scan to chat on WhatsApp";
-  const titleLines = wrapSvgTitle(rawTitle, 664, 32, 2);
-  const titleMarkup = titleLines
-    .map((line, index) => {
-      const fit =
-        estimateSvgTextWidth(line, 32) > 664
-          ? ' textLength="664" lengthAdjust="spacingAndGlyphs"'
-          : "";
-      return `<tspan x="68" dy="${index === 0 ? 0 : 36}"${fit}>${escapeXml(line)}</tspan>`;
-    })
-    .join("");
-  const dividerY = titleLines.length > 1 ? 196 : 176;
-  const subtitleText = escapeXml(rawSubtitle);
-  const subtitleFontSize = Math.max(
-    12,
-    Math.min(22, Math.floor(664 / (Math.max(1, rawSubtitle.length) * 0.56)))
-  );
-  const subtitleFit =
-    estimateSvgTextWidth(rawSubtitle, subtitleFontSize) > 664
-      ? ' textLength="664" lengthAdjust="spacingAndGlyphs"'
-      : "";
-  const phoneText = escapeXml(formattedPhone);
-
-  const cardSvg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="1080" viewBox="0 0 800 1080">
-  <rect width="800" height="1080" fill="#FFFFFF"/>
-  <rect x="32" y="32" width="736" height="1016" rx="16" fill="#FFFFFF" stroke="#DCE1DD" stroke-width="2"/>
-  <rect x="68" y="68" width="48" height="6" rx="3" fill="#15803D"/>
-  <text x="128" y="74" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="17" font-weight="500" fill="#4D5953" dominant-baseline="middle">WhatsApp Direct</text>
-  <text x="68" y="132" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="32" font-weight="600" fill="#0F1412">${titleMarkup}</text>
-  <line x1="68" y1="${dividerY}" x2="732" y2="${dividerY}" stroke="#DCE1DD" stroke-width="1.5"/>
-  <rect x="108" y="216" width="584" height="584" rx="12" fill="${escapeXml(config.bgColor)}" stroke="#DCE1DD" stroke-width="1.5"/>
-  <svg x="120" y="228" width="560" height="560" viewBox="0 0 560 560">${innerBody}</svg>
-  <text x="400" y="868" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="${subtitleFontSize}" font-weight="500" fill="#0F1412"${subtitleFit}>${subtitleText}</text>
-  ${
-    config.cardShowPhone && phoneText
-      ? `<text x="400" y="908" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="19" font-weight="500" fill="#4D5953">${phoneText}</text>`
-      : ""
-  }
-  <text x="400" y="1008" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" fill="#5C6862">wamark / wa.me</text>
-</svg>`;
-
-  triggerBlobDownload(
-    new Blob([cardSvg], { type: "image/svg+xml;charset=utf-8" }),
-    `wamark-card-${digitsOnly}.svg`
-  );
+  const { exportStandeeSvg } = await import("./export-standee");
+  await exportStandeeSvg(params);
 }
 
 export async function exportQrPdf(params: {
@@ -484,29 +202,14 @@ export async function exportQrPdf(params: {
   formattedPhone: string;
   config: QrStudioConfig;
 }): Promise<void> {
-  const { data, digitsOnly, formattedPhone, config } = params;
-  const { jsPDF } = await import("jspdf");
-
+  const { data, digitsOnly, config } = params;
   if (config.outputMode === "card") {
-    // Print-ready A6 counter card (105mm x 148mm), aspect-preserved with even bleed.
-    const canvas = await renderCounterCardCanvas({ data, formattedPhone, config });
-    const dataUrl = canvas.toDataURL("image/png");
-    const doc = new jsPDF({
-      orientation: "portrait",
-      unit: "mm",
-      format: "a6",
-    });
-    const imageWidth = 105;
-    const imageHeight = (imageWidth * canvas.height) / canvas.width;
-    const imageY = (148 - imageHeight) / 2;
-    doc.setFillColor(255, 255, 255);
-    doc.rect(0, 0, 105, 148, "F");
-    doc.addImage(dataUrl, "PNG", 0, imageY, imageWidth, imageHeight);
-    doc.save(`wamark-card-a6-${digitsOnly}.pdf`);
+    const { exportStandeePdf } = await import("./export-standee");
+    await exportStandeePdf(params);
     return;
   }
 
-  // Raw QR print sheet (120mm x 120mm square)
+  const { jsPDF } = await import("jspdf");
   const blob = await generateQrBlob(data, config, 2048, "png");
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -530,5 +233,5 @@ export async function exportQrPdf(params: {
   doc.setFontSize(8);
   doc.setTextColor(77, 89, 83);
   doc.text(`wa.me/${digitsOnly}`, 60, 109, { align: "center" });
-  doc.save(`wamark-qr-${digitsOnly}.pdf`);
+  doc.save(`wamark-raw-${digitsOnly}.pdf`);
 }

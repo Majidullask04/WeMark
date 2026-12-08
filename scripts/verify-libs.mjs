@@ -16,8 +16,20 @@ import {
   deletePresetFromHistory,
   formatPresetTimestamp,
   loadHistory,
+  normalizeStudioConfig,
   savePresetToHistory,
 } from "../src/lib/history.ts";
+import {
+  getPrintSpec,
+  getRecommendedScanDistance,
+  getStageDimensionBadge,
+  PRINT_SIZE_SPECS,
+  RAW_QR_EXPORT_PX,
+  RAW_QR_QUIET_ZONE_RATIO,
+  resolveEffectivePrintConfig,
+  resolveStandeeColors,
+  STANDEE_QR_INTERNAL_QUIET_RATIO,
+} from "../src/lib/print-poster.ts";
 
 let checks = 0;
 
@@ -157,7 +169,7 @@ check("Fix Contrast suggestion restores dark-on-light contrast above 4.5:1", () 
   assert.ok(evaluation.fgLuminance < evaluation.bgLuminance);
 });
 
-const baseConfig = {
+const baseConfig = normalizeStudioConfig({
   country: "IN",
   rawPhone: "9876543210",
   message: "Hello",
@@ -168,11 +180,78 @@ const baseConfig = {
   bgColor: "#FFFFFF",
   centerBadge: "none",
   customLogoDataUrl: null,
-  outputMode: "raw",
-  cardTitle: "MR. ELECTRICAL WORKS",
-  cardSubtitle: "Scan to chat on WhatsApp",
+  outputMode: "card",
+  printSize: "a5",
+  printTheme: "editorial-sage",
+  cardTitle: "Chat with us on WhatsApp",
+  cardSubtitle: "Scan the QR code to message us directly.",
+  cardServiceLine: "MR. ELECTRICAL WORKS",
   cardShowPhone: true,
-};
+  cardShowScanSteps: true,
+  cardIncludeCropMarks: false,
+});
+
+check("print size specs compute exact 300 DPI / 9:16 dimensions and camera QR ratios", () => {
+  assert.equal(PRINT_SIZE_SPECS.a5.pxWidth, 1748);
+  assert.equal(PRINT_SIZE_SPECS.a5.pxHeight, 2480);
+  assert.equal(PRINT_SIZE_SPECS.a5.qrWidthRatio, 0.48);
+
+  assert.equal(PRINT_SIZE_SPECS.phone.pxWidth, 1080);
+  assert.equal(PRINT_SIZE_SPECS.phone.pxHeight, 1920);
+  assert.equal(PRINT_SIZE_SPECS.phone.qrWidthRatio, 0.54);
+
+  assert.equal(PRINT_SIZE_SPECS.a4.pxWidth, 2480);
+  assert.equal(PRINT_SIZE_SPECS.a4.pxHeight, 3508);
+  assert.equal(PRINT_SIZE_SPECS.a4.qrWidthRatio, 0.48);
+
+  assert.equal(PRINT_SIZE_SPECS.a6.pxWidth, 1240);
+  assert.equal(PRINT_SIZE_SPECS.a6.pxHeight, 1748);
+  assert.equal(PRINT_SIZE_SPECS.a6.qrWidthRatio, 0.48);
+
+  assert.equal(RAW_QR_EXPORT_PX, 1024);
+  assert.equal(RAW_QR_QUIET_ZONE_RATIO, 0.14);
+  assert.equal(STANDEE_QR_INTERNAL_QUIET_RATIO, 0.1);
+
+  assert.equal(getPrintSpec("a5").scanDistance, "Up to 1.2 m");
+  assert.equal(getPrintSpec("a4").scanDistance, "Up to 1.8 m");
+  assert.equal(getPrintSpec("phone").scanDistance, "Up to 0.7 m");
+  assert.equal(getRecommendedScanDistance({ ...baseConfig, outputMode: "card", printSize: "a4" }), "Up to 1.8 m");
+});
+
+check("print theme colors enforce Editorial Sage, WhatsApp Signal, and B&W Laser Safe", () => {
+  const sage = resolveStandeeColors({ printTheme: "editorial-sage" });
+  assert.equal(sage.canvasBg, "#FAF9F6");
+  assert.equal(sage.headlineColor, "#141917");
+  assert.equal(sage.qrFrameBorder, "#9CAF9E");
+  assert.equal(sage.bottomBandBg, "#DCE5DC");
+  assert.equal(sage.monochromeBadge, false);
+
+  const signal = resolveStandeeColors({ printTheme: "whatsapp-signal" });
+  assert.equal(signal.canvasBg, "#FFFFFF");
+  assert.equal(signal.qrFrameBorder, "#15803D");
+  assert.equal(signal.bottomBandBg, "#ECFDF3");
+
+  const laser = resolveStandeeColors({ printTheme: "bw-laser" });
+  assert.equal(laser.canvasBg, "#FFFFFF");
+  assert.equal(laser.qrFrameBorder, "#0F1412");
+  assert.equal(laser.qrModulesFg, "#0F1412");
+  assert.equal(laser.qrInteriorBg, "#FFFFFF");
+  assert.equal(laser.monochromeBadge, true);
+
+  const enforced = resolveEffectivePrintConfig({
+    ...baseConfig,
+    outputMode: "card",
+    printTheme: "bw-laser",
+    fgColor: "#1E3A8A",
+  });
+  assert.equal(enforced.fgColor, "#0F1412");
+  assert.equal(enforced.bgColor, "#FFFFFF");
+
+  const badge = getStageDimensionBadge({ ...baseConfig, outputMode: "card", printSize: "a5" });
+  assert.equal(badge.code, "A5");
+  assert.equal(badge.dimensionsMm, "148 x 210 mm");
+  assert.equal(badge.dpiLabel, "300 DPI");
+});
 
 check("history persists, loads, orders newest first, and deletes presets", () => {
   window.localStorage.clear();
@@ -180,7 +259,7 @@ check("history persists, loads, orders newest first, and deletes presets", () =>
     e164: "+919876543210",
     formattedPhone: "+91 98765 43210",
     waUrl: "https://wa.me/919876543210",
-    displayName: "MR. ELECTRICAL WORKS",
+    displayName: "SHARMA ELECTRONICS",
     eccLevel: "M",
     config: baseConfig,
   });
@@ -193,7 +272,7 @@ check("history persists, loads, orders newest first, and deletes presets", () =>
     waUrl: "https://wa.me/14155552671",
     displayName: "Desk Two",
     eccLevel: "H",
-    config: { ...baseConfig, centerBadge: "whatsapp" },
+    config: { ...baseConfig, centerBadge: "whatsapp", printSize: "a4" },
   });
   assert.equal(second.items.length, 2);
   assert.equal(second.items[0].displayName, "Desk Two");
@@ -201,6 +280,7 @@ check("history persists, loads, orders newest first, and deletes presets", () =>
   const loaded = loadHistory();
   assert.equal(loaded.length, 2);
   assert.equal(loaded[0].e164, "+14155552671");
+  assert.equal(loaded[0].config.printSize, "a4");
 
   const remaining = deletePresetFromHistory(second.saved.id);
   assert.equal(remaining.length, 1);
