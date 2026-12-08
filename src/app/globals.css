@@ -1,0 +1,270 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Vantage (by request) · surface: absolute · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut marketing hero and decorative tiles to keep a utilitarian two-pane QR workbench */
+
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #F7F8F7;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #EFF2F0;
+  --border-hairline: #DCE1DD;
+  --border-control: #8A9690;
+  --text-primary: #0F1412;
+  --text-secondary: #4A5650;
+  --text-muted: #58645E;
+
+  --accent-wa: #15803D;
+  --accent-wa-hover: #166534;
+  --accent-wa-ink: #FFFFFF;
+  --accent-wa-bright: #16A34A;
+  --accent-wa-soft: #EDF7F0;
+  --accent-wa-border: #A7D7B8;
+
+  --danger: #B91C1C;
+  --danger-soft: #FEF2F2;
+  --danger-border: #F5C2C2;
+
+  --warning: #9A3412;
+  --warning-soft: #FFFBEB;
+  --warning-border: #F3D19E;
+
+  --color-focus: #0F1412;
+  --backdrop-scrim: rgba(15, 20, 18, 0.38);
+  --grid-dot: rgba(15, 20, 18, 0.08);
+  --shadow-card: 0 1px 2px rgba(15, 20, 18, 0.05), 0 8px 24px rgba(15, 20, 18, 0.06);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --dur-micro: 120ms;
+  --dur-short: 180ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  scrollbar-color: var(--border-control) var(--bg-canvas);
+  caret-color: var(--accent-wa);
+}
+
+::selection {
+  background-color: var(--accent-wa-soft);
+  color: var(--text-primary);
+}
+
+/* Instant keyboard focus outline across all interactive primitives */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  transition: none;
+}
+
+:where(button, a[href], label[for]):active:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+
+.wm-field-input {
+  border: 1px solid var(--border-control);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  outline: 2px solid transparent;
+  outline-offset: -3px;
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+
+.wm-field-input:hover:not(:disabled) {
+  background-color: var(--bg-canvas);
+}
+
+.wm-field-input:focus-visible {
+  outline-color: var(--color-focus);
+  outline-offset: -3px;
+  border-color: var(--text-primary);
+}
+
+.wm-field-input[aria-invalid="true"],
+.wm-field-input:user-invalid {
+  border-color: var(--danger);
+  background-color: var(--danger-soft);
+}
+
+.wm-field-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.wm-stage-grid {
+  background-color: var(--bg-elevated);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.wm-card-shadow {
+  box-shadow: var(--shadow-card);
+}
+
+/* Precision range slider styling */
+.wm-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wm-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-hairline);
+}
+
+.wm-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: calc(var(--space-2) * -1);
+  border-radius: 9999px;
+  background: var(--accent-wa);
+  border: 2px solid var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--accent-wa);
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+
+.wm-range::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+}
+
+.wm-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-hairline);
+}
+
+.wm-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--accent-wa);
+  border: 2px solid var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--accent-wa);
+}
+
+/* Modal drawer using native top-layer <dialog> and scroll containment */
+dialog.wm-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0 0 0 auto;
+  width: min(440px, 100%);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-left: 1px solid var(--border-hairline);
+  padding: 0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  overscroll-behavior: contain;
+}
+
+dialog.wm-drawer:not([open]) {
+  display: none;
+}
+
+dialog.wm-drawer[open] {
+  display: flex;
+  flex-direction: column;
+  animation: wm-drawer-in var(--dur-short) var(--ease-out);
+}
+
+dialog.wm-drawer::backdrop {
+  background: var(--backdrop-scrim);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@keyframes wm-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.wm-pop-in {
+  animation: wm-pop-in var(--dur-micro) var(--ease-out);
+}
+
+@keyframes wm-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.wm-confirm-pop {
+  animation: wm-confirm-pop var(--dur-short) var(--ease-out);
+}
+
+@keyframes wm-confirm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.wm-segment-active {
+  animation: wm-segment-in var(--dur-micro) var(--ease-out);
+}
+
+@keyframes wm-segment-in {
+  from {
+    opacity: 0.55;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

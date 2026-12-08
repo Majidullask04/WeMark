@@ -1,0 +1,34 @@
+{
+  "name": "wamark",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WaMark — Utilitarian WhatsApp QR Code Studio (100% client-side)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "verify:libs": "node --no-warnings scripts/verify-libs.mjs",
+    "verify:slop": "node scripts/verify-slop.mjs",
+    "qa:visual": "node scripts/visual-qa.mjs"
+  },
+  "dependencies": {
+    "jspdf": "^2.5.2",
+    "libphonenumber-js": "^1.11.14",
+    "lucide-react": "^0.469.0",
+    "next": "^15.5.7",
+    "qr-code-styling": "^1.9.1",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.10.7",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "playwright": "^1.65.2",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.3"
+  }
+}
